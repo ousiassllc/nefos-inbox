@@ -200,5 +200,8 @@ describe('normalizeLinkUrl', () => {
     expect(normalizeLinkUrl('data:text/html,x')).toBeUndefined()
     expect(normalizeLinkUrl('//evil.example')).toBeUndefined()
     expect(normalizeLinkUrl(' ')).toBeUndefined()
+    for (const u of ['example.com:8080/path', 'localhost:3000', 'a.example:80?q=1'])
+      expect(normalizeLinkUrl(u)).toBe(`https://${u}`)
+    expect(normalizeLinkUrl('vbscript:msgbox(1)')).toBeUndefined()
   })
 })
