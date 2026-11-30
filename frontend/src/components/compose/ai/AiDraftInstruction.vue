@@ -79,7 +79,7 @@ watch(model, () => void nextTick(fit))
 }
 
 .instruction-label {
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
 }
@@ -114,7 +114,7 @@ watch(model, () => void nextTick(fit))
   justify-content: space-between;
   gap: var(--s-2);
   margin-top: calc(var(--gap-help) - var(--gap-label));
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-xs);
   line-height: var(--line-height-xs);
 }

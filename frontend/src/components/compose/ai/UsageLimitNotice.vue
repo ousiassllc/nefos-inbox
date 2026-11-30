@@ -53,7 +53,7 @@ defineEmits<{ manage: []; dismiss: [] }>()
 }
 
 .identity {
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-xs);
   line-height: var(--line-height-xs);
 }
@@ -73,7 +73,7 @@ defineEmits<{ manage: []; dismiss: [] }>()
 }
 
 .note {
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
 }
 
 .actions {

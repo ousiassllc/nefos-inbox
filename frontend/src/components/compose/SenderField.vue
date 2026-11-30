@@ -62,7 +62,7 @@ const options = computed(() =>
 
 .sender-label {
   flex: 0 0 var(--compose-label-w);
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
 }
@@ -73,7 +73,7 @@ const options = computed(() =>
 }
 
 .sender-hint {
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-xs);
   line-height: var(--line-height-xs);
 }

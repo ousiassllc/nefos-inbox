@@ -117,7 +117,7 @@ defineExpose({ commitPending })
 
 .subject-label {
   flex: 0 0 var(--compose-label-w);
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
 }

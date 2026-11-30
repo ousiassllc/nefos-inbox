@@ -99,7 +99,7 @@ onBeforeUnmount(() => stopDrop?.())
 
 .attach-total,
 .attach-hint {
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-xs);
   line-height: var(--line-height-xs);
 }
@@ -146,7 +146,7 @@ onBeforeUnmount(() => stopDrop?.())
 
 .attach-size,
 .attach-tag {
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-xs);
   line-height: var(--line-height-xs);
 }

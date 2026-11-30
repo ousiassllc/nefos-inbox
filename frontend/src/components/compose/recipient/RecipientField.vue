@@ -197,7 +197,7 @@ function onKeydown(e: KeyboardEvent): void {
 .recipient-label {
   flex: 0 0 var(--compose-label-w);
   padding-top: var(--s-2);
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-sm); line-height: var(--line-height-sm);
 }
 
