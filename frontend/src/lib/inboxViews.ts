@@ -6,32 +6,33 @@ import { list } from './api'
 import { common } from './messages'
 
 /**
- * 「見る場所」のうち、スレッドの一覧に出すもの（サイドバー・下タブの 受信箱／送信済み／アーカイブ）。アカウントの絞り込みとは別の軸で、
- * 組み合わせて効く（例: 仕事アカウントの送信済みだけ）。受信箱は同期済みの一覧（ListInbox）、送信済み・アーカイブは Gmail の検索（Search）で引く。
+ * 「見る場所」のうち、スレッドの一覧に出すもの（サイドバー・下タブの 受信箱／送信済み／アーカイブ／迷惑メール）。アカウントの絞り込みとは別の軸で、
+ * 組み合わせて効く（例: 仕事アカウントの送信済みだけ）。受信箱は同期済みの一覧（ListInbox）、送信済み・アーカイブ・迷惑メールは Gmail の検索（Search）で引く。
  * 下書きはスレッドの一覧ではなく、Gmail の下書きそのものの一覧（#366。stores/drafts）で、受信箱の上に重ねて出す。Gmail の `in:drafts` の検索は、
  * 新規作成だけの下書き（下書きのメッセージ 1 通だけのスレッド）を返さず、返信の下書きでも直前の受信メールを行に出すので使わない。
  */
-export const INBOX_VIEWS = ['inbox', 'sent', 'archive'] as const
+export const INBOX_VIEWS = ['inbox', 'sent', 'archive', 'spam'] as const
 
 export type InboxView = (typeof INBOX_VIEWS)[number]
 
 /**
  * 送信済み・アーカイブの Gmail 検索クエリ。Gmail は「スレッドのどれか 1 通が条件に合えば」そのスレッドを返し、否定語もメッセージごとに判定される。
  * そのためアーカイブは `-in:inbox` で引いたあと、受信箱にもあるスレッド（`inInbox`）を取り込み時に落とす（keepsThread）。
- * ゴミ箱・迷惑メールは検索の既定（includeSpamTrash=false）で除かれる。
+ * ゴミ箱・迷惑メールは検索の既定（includeSpamTrash=false）で除かれる。迷惑メールだけは、Search の `inSpam`（SPAM ラベルで引き、
+ * includeSpamTrash を立てる。Go 側）で引くので、検索クエリは絞り込みの条件（未読のみ）だけで、既定は空。
  */
-const VIEW_QUERY = { sent: 'in:sent', archive: '-in:inbox' } as const
+const VIEW_QUERY = { sent: 'in:sent', archive: '-in:inbox', spam: '' } as const
 
 /** 「未読のみ」が効く場所。送信済みは自分が送ったメールで未読にならず、掛けると必ず空になるので効かせない（スイッチも出さない）。 */
 export function viewShowsUnreadOnly(view: InboxView): boolean {
-  return view === 'inbox' || view === 'archive'
+  return view === 'inbox' || view === 'archive' || view === 'spam'
 }
 
-/** 送信済み・アーカイブの検索クエリ（アーカイブで未読のみのときは `is:unread` を足す）。受信箱は ListInbox なので undefined。 */
+/** 送信済み・アーカイブ・迷惑メールの検索クエリ（未読のみのときは `is:unread` を足す。迷惑メールは空のことがある）。受信箱は ListInbox なので undefined。 */
 export function viewSearchQuery(view: InboxView, unreadOnly: boolean): string | undefined {
-  if (view !== 'sent' && view !== 'archive') return undefined
+  if (view === 'inbox') return undefined
   return unreadOnly && viewShowsUnreadOnly(view)
-    ? `${VIEW_QUERY[view]} is:unread`
+    ? `${VIEW_QUERY[view]} is:unread`.trim()
     : VIEW_QUERY[view]
 }
 
@@ -44,11 +45,11 @@ function keepsThread(view: InboxView, t: ThreadSummary): boolean {
 export async function fetchViewPage(
   view: InboxView,
   unreadOnly: boolean,
-  search: (q: string) => Promise<ThreadPage>,
+  search: (q: string, inSpam: boolean) => Promise<ThreadPage>,
 ): Promise<ThreadPage | undefined> {
   const q = viewSearchQuery(view, unreadOnly)
   if (q === undefined) return undefined
-  const page = await search(q)
+  const page = await search(q, view === 'spam')
   return { ...page, items: list(page.items).filter((t) => keepsThread(view, t)) }
 }
 

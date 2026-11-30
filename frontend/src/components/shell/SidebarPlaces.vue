@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Archive, EditPencil, Mail, Send } from '@iconoir/vue'
+import { Archive, EditPencil, Mail, Send, ShieldAlert } from '@iconoir/vue'
 import { type Place, usePlaces } from '../../composables/usePlaces'
 import { useUnreadTotal } from '../../composables/useUnreadTotal'
 import { common, nav } from '../../lib/messages'
 import CountBadge from '../ui/CountBadge.vue'
 
-// サイドバーの「見る場所」。受信箱（未読数はここに付ける）・下書き・送信済み・アーカイブ。アカウントの絞り込みとは別の軸。
+// サイドバーの「見る場所」。受信箱（未読数はここに付ける）・下書き・送信済み・アーカイブ・迷惑メール。アカウントの絞り込みとは別の軸。
 // 下書きは下書きの一覧（#366）を開く。件数は、一覧が件数を持ってから付ける。
 const { current, show } = usePlaces()
 const unread = useUnreadTotal()
@@ -15,6 +15,7 @@ const places = [
   { view: 'drafts', icon: EditPencil },
   { view: 'sent', icon: Send },
   { view: 'archive', icon: Archive },
+  { view: 'spam', icon: ShieldAlert },
 ] as const satisfies readonly { view: Place; icon: unknown }[]
 </script>
 

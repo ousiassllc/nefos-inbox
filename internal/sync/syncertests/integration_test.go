@@ -241,6 +241,31 @@ func TestRealStoreExcludesDrafts(t *testing.T) {
 	assert.Empty(t, h.nt.Got(), "下書きは通知しない")
 }
 
+// 迷惑メールへ移ったスレッド（INBOX が外れ SPAM が付く）と、迷惑メールに届いたスレッドは、受信箱・未読数・通知に出ない。
+func TestRealStoreSpamIsNotInInboxNorNotified(t *testing.T) {
+	h := newRealHarness(t)
+	h.initialInbox()
+	assert.Equal(t, []gmail.ListQuery{{LabelIDs: []string{"INBOX"}, MaxResults: 200}}, h.gm.Queries, "同期は INBOX だけを引く（迷惑メールを取り込まない）")
+
+	h.edit(func(s *synctest.Script) {
+		s.History = gmail.HistoryPage{
+			LatestHistoryID:  "120",
+			ChangedThreadIDs: []string{"t1", "t9"},
+			Added:            []gmail.HistoryAdded{{MessageID: "m9", ThreadID: "t9", LabelIDs: []string{"SPAM", "UNREAD"}}},
+		}
+		s.Threads["t1"] = thread("t1", msg("m1", "t1", "SPAM", "UNREAD")) // 報告された
+		s.Threads["t9"] = thread("t9", msg("m9", "t9", "SPAM", "UNREAD")) // 迷惑メールに届いた
+	})
+	h.tick()
+	h.cycleDone(2)
+
+	assert.Equal(t, []string{"t3"}, threadIDs(h.inbox()))
+	counts, err := h.st.UnreadCounts(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, counts, "迷惑メールは受信箱の未読数に数えない")
+	assert.Empty(t, h.noticeThreads(), "迷惑メールは通知しない")
+}
+
 func TestRealStoreResetSync(t *testing.T) {
 	h := newRealHarness(t)
 	h.initialInbox()

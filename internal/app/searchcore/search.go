@@ -17,11 +17,15 @@ import (
 	"github.com/ousiassllc/nefos-inbox/internal/store"
 )
 
+// labelSpam は迷惑メールのシステムラベル。
+const labelSpam = "SPAM"
+
 // searcher は 1 回の Search の実行に使う依存。
 type searcher struct {
 	d              *deps.Deps
 	maxFetchRounds int
 	meta           *MetaCache
+	inSpam         bool
 }
 
 // searchEntry は検索結果の 1 件。Sum は取得済みのときのみ（カーソル由来の残りは配信時に取得する）。
@@ -54,6 +58,8 @@ type Params struct {
 	// States はカーソルを復号した、アカウントごとの続きの状態。nil なら先頭ページ。
 	States map[string]appcore.SearchState
 	Query  string
+	// InSpam は迷惑メールのスレッドだけを引く（Query は空でもよい）。
+	InSpam bool
 	Limit  int
 	// MaxFetchRounds は 1 アカウントが 1 回の呼び出しで Gmail から追加取得する最大ページ数（一覧が埋まらない場合の歯止め）。
 	MaxFetchRounds int
@@ -64,7 +70,7 @@ type Params struct {
 // Search は Gmail 検索クエリを各アカウントで並列実行し、最終メッセージ日時の降順で統合する（結果は保存しない）。
 // カーソルはアカウントごとの pageToken と未配信の残りを埋め込んだ不透明文字列で、サーバー側に状態を持たない。
 func Search(ctx context.Context, p Params) dto.ThreadPage {
-	s := &searcher{d: p.Deps, maxFetchRounds: p.MaxFetchRounds, meta: p.Meta}
+	s := &searcher{d: p.Deps, maxFetchRounds: p.MaxFetchRounds, meta: p.Meta, inSpam: p.InSpam}
 	query, limit, states := p.Query, p.Limit, p.States
 	var work []*accountSearch
 	for _, a := range p.Accounts {
@@ -166,7 +172,7 @@ func (s *searcher) loadAccount(ctx context.Context, w *accountSearch, query stri
 	for round := 0; (first || w.pt != "") && len(w.queue) < limit && round < s.maxFetchRounds; round++ {
 		first = false
 		var tl gmail.ThreadList
-		if tl, err = s.d.Gmail.ListThreads(ctx, w.acc.ID, gmail.ListQuery{Q: query, PageToken: w.pt, MaxResults: int64(limit)}); err != nil {
+		if tl, err = s.d.Gmail.ListThreads(ctx, w.acc.ID, s.listQuery(query, w.pt, limit)); err != nil {
 			w.err = err
 			return
 		}
@@ -225,6 +231,15 @@ func (s *searcher) loadAccount(ctx context.Context, w *accountSearch, query stri
 		}
 	}
 	sort.SliceStable(w.queue, func(i, j int) bool { return entryLess(w.queue[i], w.queue[j]) })
+}
+
+// listQuery は 1 ページ分の threads.list の条件。迷惑メールは SPAM ラベルで引き、includeSpamTrash を立てる（立てないと Gmail は返さない）。
+func (s *searcher) listQuery(query, pageToken string, limit int) gmail.ListQuery {
+	q := gmail.ListQuery{Q: query, PageToken: pageToken, MaxResults: int64(limit)}
+	if s.inSpam {
+		q.LabelIDs, q.IncludeSpamTrash = []string{labelSpam}, true
+	}
+	return q
 }
 
 // threadMeta は stub のスレッドの metadata を返す。threads.list の historyId と一致する取得済みの結果があれば Gmail を呼ばない。

@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { features } from '../../../test/aiConfigKit'
-import { useInboxStore } from '../../stores/inbox'
-import { useInboxZeroStore } from '../../stores/inboxZero'
-import { useSettingsStore } from '../../stores/settings'
-import InboxTabs from './InboxTabs.vue'
-import InboxZeroDialog from './InboxZeroDialog.vue'
+import { features } from '../../../../test/aiConfigKit'
+import { useInboxStore } from '../../../stores/inbox'
+import { useInboxZeroStore } from '../../../stores/inboxZero'
+import { useSettingsStore } from '../../../stores/settings'
+import InboxTabs from '../InboxTabs.vue'
+import InboxZeroDialog from '../InboxZeroDialog.vue'
 
 function setup(opts: { items?: number; keyed?: boolean; selected?: string } = {}) {
   const pinia = createPinia()

@@ -60,10 +60,27 @@ export function ModifyLabels(ref: dto$0.ThreadRef, addLabelIDs: string[] | null,
 }
 
 /**
+ * NotSpam は「迷惑メールではない」。SPAM ラベルを除去する（受信箱へ戻すなら INBOX も付ける）。ReportSpam の取り消しにも使う。
+ * backToInbox は、利用者の「迷惑メールではない」では true。ReportSpam の取り消しでは、報告前に受信箱にあったスレッドだけ true
+ * （受信箱に無かったスレッドに INBOX を付けない）。
+ */
+export function NotSpam(refs: dto$0.ThreadRef[] | null, backToInbox: boolean): $CancellablePromise<dto$0.ThreadSummary[] | null> {
+    return $Call.ByID(3661194138, refs, backToInbox);
+}
+
+/**
  * Refresh は差分同期を今すぐ実行して完了を待つ。空は全アカウント。
  */
 export function Refresh(accountIDs: string[] | null): $CancellablePromise<dto$0.RefreshResponse> {
     return $Call.ByID(4285427837, accountIDs);
+}
+
+/**
+ * ReportSpam は迷惑メールとして報告する。SPAM ラベルを付け INBOX を除去し、受信したアカウントの迷惑メールへ移す
+ * （Gmail API に報告専用の呼び出しは無く、ラベルの付け替えが標準の方法）。完全削除はしない。
+ */
+export function ReportSpam(refs: dto$0.ThreadRef[] | null): $CancellablePromise<dto$0.ThreadSummary[] | null> {
+    return $Call.ByID(1054149061, refs);
 }
 
 /**

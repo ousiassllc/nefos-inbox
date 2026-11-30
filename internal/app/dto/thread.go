@@ -24,6 +24,8 @@ type ThreadDetail struct {
 	Messages []ThreadMessage `json:"messages"`
 	DraftID  string          `json:"draftId,omitempty"`
 	Labels   []Label         `json:"labels"`
+	// InSpam は迷惑メール（SPAM ラベルのメッセージがある）スレッドか。画面は返信・AI 下書きを出さず、「迷惑メールではない」を出す。
+	InSpam bool `json:"inSpam"`
 }
 
 // SaveAttachmentResult は添付保存の結果。キャンセルは Saved=false。

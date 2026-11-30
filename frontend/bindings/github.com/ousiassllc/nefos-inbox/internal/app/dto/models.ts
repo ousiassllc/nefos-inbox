@@ -687,10 +687,12 @@ export interface SaveDraftResult {
 }
 
 /**
- * SearchQuery は Gmail 検索クエリ（そのまま渡す）。
+ * SearchQuery は Gmail 検索クエリ（そのまま渡す）。InSpam が true のときは迷惑メール（SPAM ラベル）のスレッドだけを引く
+ * （迷惑メールを見る場所用。Q は絞り込みの条件で、空でもよい）。
  */
 export interface SearchQuery {
     "q": string;
+    "inSpam"?: boolean;
     "accountIds": string[] | null;
     "limit": number;
     "cursor"?: string;
@@ -774,6 +776,11 @@ export interface ThreadDetail {
     "messages": ThreadMessage[] | null;
     "draftId"?: string;
     "labels": Label[] | null;
+
+    /**
+     * InSpam は迷惑メール（SPAM ラベルのメッセージがある）スレッドか。画面は返信・AI 下書きを出さず、「迷惑メールではない」を出す。
+     */
+    "inSpam": boolean;
 }
 
 /**
