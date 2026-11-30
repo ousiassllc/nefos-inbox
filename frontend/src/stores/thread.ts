@@ -205,6 +205,14 @@ export const useThreadStore = defineStore('thread', () => {
     return currentRef.value ? inbox.trash([currentRef.value]) : false
   }
 
+  async function reportSpam(): Promise<boolean> {
+    return currentRef.value ? inbox.reportSpam([currentRef.value]) : false
+  }
+
+  async function notSpam(): Promise<boolean> {
+    return currentRef.value ? inbox.notSpam([currentRef.value]) : false
+  }
+
   /** 既読⇔未読を切り替える。 */
   async function toggleRead(): Promise<boolean> {
     const ref = currentRef.value
@@ -284,6 +292,8 @@ export const useThreadStore = defineStore('thread', () => {
     reload,
     archive,
     trash,
+    reportSpam,
+    notSpam,
     toggleRead,
     start,
     stop,

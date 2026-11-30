@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { Label } from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
 import * as InboxService from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/inboxservice'
+import { usePlaces } from '../../composables/usePlaces'
 import { call, list, parseBindingError } from '../../lib/api'
 import { keyOf } from '../../lib/inboxItems'
 import { viewShowsUnreadOnly } from '../../lib/inboxViews'
@@ -25,6 +26,7 @@ const ui = useUiStore()
 const layout = useLayoutStore()
 const compose = useComposeStore()
 const drafts = useDraftsStore()
+const places = usePlaces()
 
 const labels = ref<Label[]>([])
 const labelsLoading = ref(false)
@@ -57,6 +59,7 @@ const emptyText = computed(() => {
   if (inbox.mode === 'search') return common.list.emptySearch
   if (inbox.view === 'sent') return common.list.emptySent
   if (inbox.view === 'archive') return common.list.emptyArchive
+  if (inbox.view === 'spam') return common.list.emptySpam
   if (inbox.filter.unreadOnly || inbox.tab === 'new') return common.list.emptyUnread
   return inbox.tab === 'primary' || inbox.tab === 'social' || inbox.tab === 'promotions'
     ? common.list.emptyCategory
@@ -90,7 +93,7 @@ async function toggleLabel(labelId: string): Promise<void> {
   <section class="pane" :aria-label="drafts.active ? draftsMsg.label : common.list.label">
     <!-- サイドバーの代わりに下 4 タブを使うレイアウト（2 ペイン・1 画面ずつ）の上部バー -->
     <header v-if="layout.hasTabBar" class="head">
-      <span class="app-name">{{ common.appName }}</span>
+      <span class="app-name">{{ places.title.value }}</span>
       <BaseButton size="sm" variant="primary" data-testid="head-compose" @click="compose.open({ mode: 'new' })">{{ common.sidebar.compose }}</BaseButton>
     </header>
     <SearchBar v-if="!drafts.active" :active="inbox.mode === 'search'" :query="inbox.searchQuery" @search="inbox.runSearch" @clear="inbox.clearSearch" />
@@ -98,7 +101,7 @@ async function toggleLabel(labelId: string): Promise<void> {
     <AccountChips v-if="layout.hasTabBar" />
     <DraftList v-if="drafts.active" />
     <template v-else>
-      <!-- カテゴリのタブは受信箱だけ（送信済み・アーカイブには無い） -->
+      <!-- カテゴリのタブは受信箱だけ（送信済み・アーカイブ・迷惑メールには無い） -->
       <InboxTabs v-if="inbox.mode === 'inbox' && inbox.view === 'inbox'" :model-value="inbox.tab" @update:model-value="inbox.setTab" />
       <ListToolbar
         :selected-count="targets.length"
@@ -106,6 +109,7 @@ async function toggleLabel(labelId: string): Promise<void> {
         :searching="inbox.mode === 'search'"
         :unread-only="inbox.filter.unreadOnly"
         :unread-only-available="viewShowsUnreadOnly(inbox.view)"
+        :spam="inbox.view === 'spam' && inbox.mode === 'inbox'"
         :compact="layout.isStack"
         :label-enabled="labelEnabled"
         :labels="labelItems"
@@ -114,6 +118,8 @@ async function toggleLabel(labelId: string): Promise<void> {
         @update:unread-only="(v) => inbox.setFilter({ accountIds: inbox.filter.accountIds, unreadOnly: v })"
         @archive="inbox.archive(targets)"
         @trash="inbox.trash(targets)"
+        @report-spam="inbox.reportSpam(targets)"
+        @not-spam="inbox.notSpam(targets)"
         @toggle-read="(read) => inbox.markRead(targets, read)"
         @open-labels="loadLabels"
         @label="toggleLabel"

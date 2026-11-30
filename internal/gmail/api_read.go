@@ -105,6 +105,9 @@ func (c *client) ListThreads(ctx context.Context, accountID string, q ListQuery)
 		if len(q.LabelIDs) > 0 {
 			call = call.LabelIds(q.LabelIDs...)
 		}
+		if q.IncludeSpamTrash {
+			call = call.IncludeSpamTrash(true)
+		}
 		if q.PageToken != "" {
 			call = call.PageToken(q.PageToken)
 		}

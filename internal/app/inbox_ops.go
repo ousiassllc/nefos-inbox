@@ -65,6 +65,27 @@ func (s *InboxService) Untrash(ctx context.Context, refs []dto.ThreadRef, backTo
 	})
 }
 
+// ReportSpam は迷惑メールとして報告する。SPAM ラベルを付け INBOX を除去し、受信したアカウントの迷惑メールへ移す
+// （Gmail API に報告専用の呼び出しは無く、ラベルの付け替えが標準の方法）。完全削除はしない。
+func (s *InboxService) ReportSpam(ctx context.Context, refs []dto.ThreadRef) ([]dto.ThreadSummary, error) {
+	return s.apply(ctx, refs, func(ctx context.Context, accountID, threadID string) error {
+		return s.d.Gmail.ModifyThread(ctx, accountID, threadID, []string{labelSpam}, []string{"INBOX"})
+	})
+}
+
+// NotSpam は「迷惑メールではない」。SPAM ラベルを除去する（受信箱へ戻すなら INBOX も付ける）。ReportSpam の取り消しにも使う。
+// backToInbox は、利用者の「迷惑メールではない」では true。ReportSpam の取り消しでは、報告前に受信箱にあったスレッドだけ true
+// （受信箱に無かったスレッドに INBOX を付けない）。
+func (s *InboxService) NotSpam(ctx context.Context, refs []dto.ThreadRef, backToInbox bool) ([]dto.ThreadSummary, error) {
+	return s.apply(ctx, refs, func(ctx context.Context, accountID, threadID string) error {
+		var add []string
+		if backToInbox {
+			add = []string{"INBOX"}
+		}
+		return s.d.Gmail.ModifyThread(ctx, accountID, threadID, add, []string{labelSpam})
+	})
+}
+
 // apply は refs をアカウントごとにまとめて op を実行し、Sync.RefreshThread で DB を更新して更新後サマリを返す。
 // Gmail で 404 のスレッドは DB から削除し、NOT_FOUND として failedRefs に含める。
 // 1 件でも失敗したら、失敗した ref を details.failedRefs に載せた AppError で reject する（成功分は反映済み）。

@@ -48,6 +48,18 @@ describe('threadStore: 操作', () => {
     expect(callsOf('Trash')[0].args).toEqual([[REF]])
   })
 
+  test('reportSpam／notSpam は inboxStore 経由で現在のスレッドに対して呼ぶ', async () => {
+    ctl.responses.GetThread = detail(false)
+    ctl.responses.ReportSpam = []
+    ctl.responses.NotSpam = []
+    const s = useThreadStore()
+    await s.open(REF)
+    await s.reportSpam()
+    await s.notSpam()
+    expect(callsOf('ReportSpam')[0].args).toEqual([[REF]])
+    expect(callsOf('NotSpam')[0].args).toEqual([[REF], true])
+  })
+
   test('openExternal は許可スキームだけ OpenExternal を呼ぶ', async () => {
     const s = useThreadStore()
     await s.openExternal('javascript:alert(1)')

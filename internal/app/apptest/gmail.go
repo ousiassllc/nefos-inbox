@@ -52,11 +52,12 @@ type FakeGmail struct {
 	History     map[string]gmail.HistoryPage  // key: accountID
 	Signatures  map[string]string             // GetSignature の結果（HTML）。key: accountID
 
-	Sent      []SentRecord
-	Modified  []ModifyRecord
-	Trashed   []string // Key(accountID, threadID)
-	Untrashed []string // Key(accountID, threadID)
-	Forgotten []string // Forget(accountID) の呼び出し
+	Sent        []SentRecord
+	Modified    []ModifyRecord
+	Trashed     []string     // Key(accountID, threadID)
+	Untrashed   []string     // Key(accountID, threadID)
+	Forgotten   []string     // Forget(accountID) の呼び出し
+	ListQueries []ListRecord // ListThreads に渡された条件の呼び出し順
 	// SignatureRequests は GetSignature に渡された sendAsEmail の呼び出し順。
 	SignatureRequests []string
 	Calls             []string // "Method:accountID" の呼び出し順
@@ -165,6 +166,7 @@ func (f *FakeGmail) ListThreads(_ context.Context, accountID string, q gmail.Lis
 	if err := f.enter("ListThreads", accountID); err != nil {
 		return gmail.ThreadList{}, err
 	}
+	f.ListQueries = append(f.ListQueries, ListRecord{AccountID: accountID, Query: q})
 	stubs, ok := f.Lists[Key(accountID, q.Q)]
 	if !ok {
 		stubs = f.deriveStubs(accountID, q)

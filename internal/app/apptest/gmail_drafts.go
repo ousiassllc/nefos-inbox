@@ -213,6 +213,10 @@ func (f *FakeGmail) deriveStubs(accountID string, q gmail.ListQuery) []gmail.Thr
 		if acc != accountID || !hasAllLabels(tf, q.LabelIDs) || !matches(tf, needle) {
 			continue
 		}
+		// 実 Gmail は IncludeSpamTrash を立てない限り迷惑メールを返さない（ゴミ箱は従来どおり返す簡略化）。
+		if !q.IncludeSpamTrash && hasAllLabels(tf, []string{"SPAM"}) {
+			continue
+		}
 		items = append(items, item{stub: gmail.ThreadStub{ID: tf.ID, HistoryID: tf.HistoryID, Snippet: lastSnippet(tf)}, at: latestMillis(tf)})
 	}
 	sort.Slice(items, func(i, j int) bool {

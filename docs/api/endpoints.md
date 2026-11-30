@@ -149,7 +149,8 @@ type InboxQuery = {
 };
 
 type SearchQuery = {
-  q: string;                // Gmail 検索クエリ（そのまま渡す）
+  q: string;                // Gmail 検索クエリ（そのまま渡す）。inSpam=true のときは空でもよい（絞り込みの条件）
+  inSpam?: boolean;         // true: 迷惑メール（SPAM ラベル）のスレッドだけを引く（見る場所「迷惑メール」。F-04c）
   accountIds: string[];     // 空配列なら「すべて」
   limit: number;
   cursor?: string;
@@ -161,10 +162,12 @@ type SearchQuery = {
 | `ListInbox(query)` | `InboxQuery` | `ThreadPage` | ローカル DB の `INBOX` スレッドを `last_message_at` 降順で返す（キーセットページング）。ローカルの行が尽き、かつ対象アカウントの `inbox_exhausted = 0` なら、`inbox_page_token` で Gmail から追加取得して保存し、続きを返す。絞り込み（未読のみ・`tab` 等）で追加取得分がすべて落ちても Gmail 側に続きがあるときは、`items` が 0 件でも `nextCursor` を返す。**`tab` の絞り込み**（F-02）: `primary` は `CATEGORY_PERSONAL` を持つ、またはどの `CATEGORY_*` も持たない `INBOX` スレッド、`social`／`promotions` は `CATEGORY_SOCIAL`／`CATEGORY_PROMOTIONS` を持つスレッド、`new` は `is_unread = 1`（`unreadOnly` と同じ。両方指定は AND）。ラベルはスレッド内のいずれかのメッセージの `message_labels`。**ローカルのキャッシュ（`threads`／`message_labels`）にだけ掛け、Gmail への追加取得は絞り込まない `INBOX` の続き（アカウントごと 1 本の `inbox_page_token`）を進める**（理由: 追加取得の経路は `threads.list(labelIds=INBOX)` のページ送りだけで、`q`／`labelIds` を変えるとタブごとにトークンと取得済みの範囲を別管理する必要があり、同期状態（`account_sync_state`）が複雑になるため。カテゴリのラベルはメッセージを取得するまで分からず、`INBOX` を取得して初めて判定できる）。カーソルは絞り込みに依存しない位置（`last_message_at`・アカウント・スレッド ID）で、タブごとに独立して辿れる。タブを切り替えたら呼び出し側がカーソルを捨てて先頭から取り直す（別のタブのカーソルを渡しても位置としては有効で、そのタブの絞り込みで続きを返す） |
 | `Refresh(accountIds)` | `string[]`（空＝全） | `{ results: { accountId: string; ok: boolean; error?: AppError }[] }` | 差分同期を今すぐ実行し完了を待つ（直近の手動更新から 5 秒未満の呼び出しは直近の結果を返す） |
 | `GetUnreadCounts()` | — | `Record<accountId, number>` | `threads` の `in_inbox = 1 AND is_unread = 1` の件数 |
-| `Search(query)` | `SearchQuery` | `ThreadPage` | 各アカウントで `threads.list(q)`＋`threads.get(metadata)` を並列実行し、`lastMessageAt` 降順に統合する。結果は DB に保存しない。`threads.list` の `historyId` が変わっていないスレッドは、取得済みの `threads.get` の結果をメモリから使い、Gmail に頼み直さない。一部のスレッドの `threads.get` だけが失敗（利用上限など）したアカウントは、取れたスレッドを返し、失敗を `failures` に載せる（1 件も取れない・要再接続なら、そのアカウントは `failures` だけ）。利用上限（429・`rateLimitExceeded`）は Gmail クライアントが待ってやり直す（#392）。カーソルはアカウントごとの `pageToken` を含む不透明文字列。クエリが空文字は `VALIDATION` |
+| `Search(query)` | `SearchQuery` | `ThreadPage` | 各アカウントで `threads.list(q)`＋`threads.get(metadata)` を並列実行し、`lastMessageAt` 降順に統合する。結果は DB に保存しない。`threads.list` の `historyId` が変わっていないスレッドは、取得済みの `threads.get` の結果をメモリから使い、Gmail に頼み直さない。一部のスレッドの `threads.get` だけが失敗（利用上限など）したアカウントは、取れたスレッドを返し、失敗を `failures` に載せる（1 件も取れない・要再接続なら、そのアカウントは `failures` だけ）。利用上限（429・`rateLimitExceeded`）は Gmail クライアントが待ってやり直す（#392）。カーソルはアカウントごとの `pageToken` を含む不透明文字列。クエリが空文字は `VALIDATION`（`inSpam` が true のときは空でもよい）。**`inSpam` が true のとき**は、`threads.list` に `labelIds=SPAM`・`includeSpamTrash=true` を付け（Gmail は `includeSpamTrash` を立てない限り迷惑メールを返さない。通常の検索・送信済み・アーカイブは立てない）、`q` は絞り込み（未読のみの `is:unread` 等）に使う。受信したアカウントごとに引き、結果は DB に保存しない |
 | `MarkRead(refs, read)` | `ThreadRef[]`, boolean | `ThreadSummary[]` | `UNREAD` の付与・除去（`threads.modify`）。更新後のサマリを返す |
 | `Archive(refs)` | `ThreadRef[]` | `ThreadSummary[]` | `INBOX` を除去 |
 | `Trash(refs)` | `ThreadRef[]` | `ThreadSummary[]` | `threads.trash` |
+| `ReportSpam(refs)` | `ThreadRef[]` | `ThreadSummary[]` | 迷惑メールとして報告（F-04c）。そのスレッドを持つアカウントで `SPAM` を付け `INBOX` を除去（`threads.modify`。Gmail API に報告専用の呼び出しは無く、ラベルの付け替えが標準の方法）。完全削除はしない。UI のスナックバー「元に戻す」の取り消し（「迷惑メールではない」の取り消し）にも使う |
+| `NotSpam(refs, backToInbox)` | `ThreadRef[]`, boolean | `ThreadSummary[]` | 「迷惑メールではない」（F-04c）。そのスレッドを持つアカウントで `SPAM` を除去（`threads.modify`）。`backToInbox` が true なら `INBOX` も付ける（利用者の「迷惑メールではない」は true。`ReportSpam` の取り消しでは、報告の前に受信箱にあったスレッドだけ true） |
 | `Unarchive(refs)` | `ThreadRef[]` | `ThreadSummary[]` | `Archive` の取り消し。`INBOX` を付け直す（`threads.modify`）。UI のスナックバー「元に戻す」が呼ぶ |
 | `Untrash(refs, backToInbox)` | `ThreadRef[]`, boolean | `ThreadSummary[]` | `Trash` の取り消し（`threads.untrash`）。`backToInbox` が true なら `INBOX` も付け直す（`Trash` は `INBOX` を除去し、`untrash` が戻すとは限らないため。ゴミ箱へ移す前に受信箱にあったスレッドだけ true）。UI のスナックバー「元に戻す」が呼ぶ |
 | `ListLabels(accountId)` | string | `Label[]` | ユーザー作成ラベル（キャッシュ。`labels.list` で更新）【Could】 |
@@ -199,6 +202,7 @@ type ThreadDetail = {
   messages: ThreadMessage[]; // 下書き（DRAFT ラベル）を除く。時系列昇順
   draftId?: string;         // このスレッドの Gmail 下書き（あれば）。スレッド内に DRAFT ラベルのメッセージがあるときだけ drafts.list で探す
   labels: Label[];
+  inSpam: boolean;          // SPAM ラベルのメッセージがある（迷惑メール）。画面は返信・AI 下書きを出さず、「迷惑メールではない」を出す（F-04c）
 };
 ```
 
@@ -633,7 +637,7 @@ Wails のイベントとして発行する。ペイロードに本文・件名�
 | 外部 API | 用途 | 主なエンドポイント／スコープ |
 |----------|------|------------------------------|
 | Google OAuth 2.0 | 認可・更新・revoke | `https://accounts.google.com/o/oauth2/v2/auth`、`https://oauth2.googleapis.com/token`、`https://oauth2.googleapis.com/revoke`、`https://openidconnect.googleapis.com/v1/userinfo`。スコープ: `https://www.googleapis.com/auth/gmail.modify`、`openid`、`email`、`profile` |
-| Gmail API v1 | メール取得・操作・送信 | `users.getProfile`、`users.history.list`、`users.threads.list／get／modify／trash／untrash`、`users.messages.send`、`users.messages.list／get`（`Send` の応答を受け取れなかったときの送信結果の確認のみ。§5.2）、`users.messages.attachments.get`、`users.drafts.create／update／get／delete／list`（`get` は `format=full`（`OpenCompose`）と `format=metadata`（下書きの一覧 `ListDrafts`））、`users.labels.list／get`、`users.settings.sendAs.get`（署名の取得。`FetchGmailSignature`）（いずれも `gmail.modify` スコープ内） |
+| Gmail API v1 | メール取得・操作・送信 | `users.getProfile`、`users.history.list`、`users.threads.list／get／modify／trash／untrash`（`list` は迷惑メールの一覧だけ `includeSpamTrash=true`・`labelIds=SPAM`。ほかの一覧・検索・同期は付けない）、`users.messages.send`、`users.messages.list／get`（`Send` の応答を受け取れなかったときの送信結果の確認のみ。§5.2）、`users.messages.attachments.get`、`users.drafts.create／update／get／delete／list`（`get` は `format=full`（`OpenCompose`）と `format=metadata`（下書きの一覧 `ListDrafts`））、`users.labels.list／get`、`users.settings.sendAs.get`（署名の取得。`FetchGmailSignature`）（いずれも `gmail.modify` スコープ内） |
 | AI プロバイダ | 下書き生成・スレッドの要約・スレッドへの質問 | Anthropic Messages API／OpenAI 互換 Chat Completions（Base URL 指定可）／ChatGPT プラン（Responses API） |
 | GitHub Releases API | 更新確認 | `GET /repos/ousiassllc/nefos-inbox/releases/latest`（未認証） |
 | GitHub Release の添付ファイル | Windows 版の自動アップデート（NF-D03） | `GET https://github.com/ousiassllc/nefos-inbox/releases/download/vX.Y.Z/nefos-inbox-vX.Y.Z-windows-amd64-setup.exe` と `.../SHA256SUMS.txt`（未認証。`release-assets.githubusercontent.com` へ 302。HTTPS・`github.com`／`*.githubusercontent.com` のみ） |
@@ -709,3 +713,4 @@ Wails のイベントとして発行する。ペイロードに本文・件名�
 | 1.53 | 2026-11-18 | `AppService` に `SetNotifyScope`、`GetAppInfo` に `notifyScope` を追加（新着通知の対象を「メインだけ」（既定）か「すべて」にする設定。全アカウント共通） | #395 |
 | 1.54 | 2026-11-18 | 製品の表示名を Hitomado から Nefos Inbox に変更。§1 の冒頭と、ChatGPT プランの動的登録の `agent_name_hint`（§10）・サインイン画面に表示される名前の確認項目を `Nefos Inbox` にした。リポジトリ名・ファイル名・データの保存先・資格情報の名前・`X-Hitomado-Send-Id` は変えない | #399 |
 | 1.55 | 2026-11-19 | 内部の名前を `nefos-inbox` にそろえた（#402）。資格情報のキーは `nefos-inbox/…`、更新確認の対象は `ousiassllc/nefos-inbox`、配布ファイルは `nefos-inbox-vX.Y.Z-…`（旧名のインストーラーも添付）、ログフォルダは `%APPDATA%\Nefos Inbox\logs` | #402 |
+| 1.56 | 2026-11-30 | 迷惑メールの閲覧・受信箱へ戻す・報告を追加。`InboxService` に `ReportSpam`・`NotSpam`、`SearchQuery.inSpam`（`threads.list` に `labelIds=SPAM`・`includeSpamTrash=true`。クエリ空を許す）、`ThreadDetail.inSpam` を追加し、§10 の `threads.list` に迷惑メールだけ `includeSpamTrash` を付ける旨を追記 | #479 |
