@@ -96,12 +96,15 @@ const subject = computed(() => props.detail.subject || msg.noSubject)
 
 .title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--s-3);
 }
 
 .subject {
+  flex: 1 1 14rem;
+  min-width: min(14rem, 100%);
   margin: 0;
   font-weight: 600;
   font-size: var(--font-size-lg);
@@ -115,7 +118,10 @@ const subject = computed(() => props.detail.subject || msg.noSubject)
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--s-2);
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .meta-row {

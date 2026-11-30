@@ -31,8 +31,12 @@ export function useShortcuts(): void {
     if (v) gTimer = setTimeout(() => setPendingG(false), G_TIMEOUT_MS)
   }
 
-  /** 開いているスレッドが迷惑メールか。迷惑メールには返信・転送・アーカイブをしない（ボタンも出さないので、キーも受け付けない）。 */
+  /**
+   * 開いているスレッドが迷惑メールか。迷惑メールには返信・転送・アーカイブをしない（ボタンも出さないので、キーも受け付けない）。
+   * 詳細（`inSpam`）の読み込み前でも効くよう、迷惑メールの一覧を見ている間は、そこから開いたスレッドを迷惑メールとして扱う。
+   */
   function openThreadIsSpam(): boolean {
+    if (inbox.mode === 'inbox' && inbox.view === 'spam') return true
     const ref = inbox.selectedRef
     const cur = thread.current
     return (
@@ -46,11 +50,6 @@ export function useShortcuts(): void {
   function openReply(mode: 'reply' | 'reply_all' | 'forward'): void {
     const ref = inbox.selectedRef
     if (ref && !openThreadIsSpam()) void compose.open({ mode, ref })
-  }
-
-  /** アーカイブの対象に迷惑メールが含まれるか（迷惑メールの一覧を見ている間、または開いているスレッドが迷惑メール）。受信箱が無いので何も起きない。 */
-  function archiveTargetsSpam(): boolean {
-    return (inbox.mode === 'inbox' && inbox.view === 'spam') || openThreadIsSpam()
   }
 
   function closeOrClear(): void {
@@ -76,7 +75,7 @@ export function useShortcuts(): void {
     open: () => inbox.openCursor(),
     escape: closeOrClear,
     archive: () => {
-      if (!archiveTargetsSpam()) void inbox.archive(inbox.targetRefs)
+      if (!openThreadIsSpam()) void inbox.archive(inbox.targetRefs)
     },
     trash: () => void inbox.trash(inbox.targetRefs),
     markRead: () => void inbox.markRead(inbox.targetRefs, true),

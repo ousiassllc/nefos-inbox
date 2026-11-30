@@ -62,13 +62,13 @@ export const useInboxStore = defineStore('inbox', () => {
   const hasMore = computed(() => nextCursor.value !== undefined && nextCursor.value !== '')
 
   const api = makeApi(ui, accounts.markNeedsReauth)
-
   const viewKey = () =>
     viewKeyOf(mode.value, searchQuery.value, tab.value, filter.value, view.value)
 
   const mutations = useInboxMutations({
     items,
     hidesRead: () => views.hidesReadOf(mode.value, view.value, tab.value, filter.value.unreadOnly),
+    inSpamView: () => mode.value === 'inbox' && view.value === 'spam',
     searching: () => mode.value === 'search' || view.value !== 'inbox',
     viewKey,
     pendingRemoval,

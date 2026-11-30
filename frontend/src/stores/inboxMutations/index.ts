@@ -21,6 +21,8 @@ export interface MutationDeps {
   items: Ref<ThreadSummary[]>
   /** 未読のみ表示中の受信箱か（既読にした行が一覧から外れる） */
   hidesRead: () => boolean
+  /** 迷惑メールの一覧を表示中か（ここからのゴミ箱は、取り消すと迷惑メールへ戻す） */
+  inSpamView: () => boolean
   /** 検索結果の表示中か（元に戻したスレッドを、受信箱の条件に関わらず一覧へ戻す） */
   searching: () => boolean
   /** 今の一覧の表示条件（モード・検索語・タブ・未読のみ・アカウントの絞り込み）を表す文字列。「元に戻す」は操作時と同じ条件のときだけ一覧へ差し戻す。 */
@@ -108,6 +110,7 @@ export function useInboxMutations(d: MutationDeps) {
       d.items.value.filter((t) => keys.has(keyOf(t))).map((t) => [keyOf(t), t.inInbox]),
     )
     const view = d.viewKey()
+    const spamView = d.inSpamView()
     const undo = applyOptimistic(op, keys)
     try {
       const updated = await callOp(op, refs)
@@ -115,7 +118,7 @@ export function useInboxMutations(d: MutationDeps) {
         const byKey = new Map(list(updated).map((t) => [keyOf(t), t]))
         d.items.value = d.items.value.map((t) => byKey.get(keyOf(t)) ?? t)
       } else {
-        announceRemoval(op, refs, wasInInbox, view)
+        announceRemoval(op, refs, wasInInbox, view, spamView)
       }
       return true
     } catch (e) {
@@ -163,9 +166,10 @@ export function useInboxMutations(d: MutationDeps) {
     refs: ThreadRef[],
     backToInbox: boolean,
     view: string,
+    restoreSpam = false,
   ): Promise<void> {
     try {
-      reinsert(list(await callUndo(op, refs, backToInbox)), view)
+      reinsert(list(await callUndo(op, refs, backToInbox, restoreSpam)), view)
     } catch (e) {
       const err = e as AppError
       if (err.code === 'NOT_FOUND') {
@@ -175,7 +179,7 @@ export function useInboxMutations(d: MutationDeps) {
         const retryRefs = failed.length > 0 ? failed : refs
         d.ui.pushAlert(
           `${common.op.undoFailed}${err.message}`,
-          () => void undoRemoval(op, retryRefs, backToInbox, view),
+          () => void undoRemoval(op, retryRefs, backToInbox, view, restoreSpam),
         )
       }
     } finally {
@@ -183,15 +187,23 @@ export function useInboxMutations(d: MutationDeps) {
     }
   }
 
+  async function untrashToSpam(refs: ThreadRef[]): Promise<ThreadSummary[] | null> {
+    await d.api(InboxService.Untrash(refs, false))
+    return d.api(InboxService.ReportSpam(refs))
+  }
+
   function callUndo(
     op: RemovalOp,
     refs: ThreadRef[],
     backToInbox: boolean,
+    restoreSpam: boolean,
   ): Promise<ThreadSummary[] | null> {
     switch (op) {
       case 'archive':
         return d.api(InboxService.Unarchive(refs))
       case 'trash':
+        // 迷惑メールの一覧からゴミ箱へ移した行は、ゴミ箱から戻すだけでは迷惑メールに戻らない（SPAM が外れている）ので付け直す
+        if (restoreSpam) return untrashToSpam(refs)
         return d.api(InboxService.Untrash(refs, backToInbox))
       case 'spam':
         return d.api(InboxService.NotSpam(refs, backToInbox))
@@ -213,6 +225,7 @@ export function useInboxMutations(d: MutationDeps) {
     refs: ThreadRef[],
     wasInInbox: Map<string, boolean>,
     view: string,
+    spamView: boolean,
   ): void {
     const message = REMOVED_MESSAGE[op](refs.length)
     const inbox = refs.filter((r) => wasInInbox.get(keyOf(r)) !== false)
@@ -227,7 +240,8 @@ export function useInboxMutations(d: MutationDeps) {
       if (op === 'notSpam') return undoRemoval(op, refs, false, view)
       if (inbox.length > 0) await undoRemoval(op, inbox, true, view)
       // ゴミ箱・迷惑メールの報告は、受信箱に無かったスレッドも元（受信箱以外）へ戻す。INBOX は付けない
-      if (op !== 'archive' && others.length > 0) await undoRemoval(op, others, false, view)
+      if (op === 'archive' || others.length === 0) return
+      await undoRemoval(op, others, false, view, op === 'trash' && spamView)
     }
     d.ui.pushSnackbar(message, { label: common.op.undo, run: () => void undo() })
   }

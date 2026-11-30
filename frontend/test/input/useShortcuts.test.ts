@@ -86,6 +86,18 @@ describe('迷惑メール', () => {
     expect(callsOf('Archive')).toHaveLength(0)
   })
 
+  test('迷惑メールの一覧から開いたスレッドは、詳細の読み込み前でも返信・転送を開かない', async () => {
+    const { inbox, open } = await setup()
+    await inbox.setView('spam')
+    inbox.items = [thread('a1', 'sp1', 100, true)]
+    inbox.select(ref('a1', 'sp1'))
+    expect(useThreadStore().current).toBeUndefined()
+    press('r')
+    press('a')
+    press('f')
+    expect(open).not.toHaveBeenCalled()
+  })
+
   test('迷惑メールでないスレッドを開いているときは返信できる', async () => {
     const { inbox, open } = await setup()
     inbox.select(ref('a1', 't1'))
