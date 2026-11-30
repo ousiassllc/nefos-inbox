@@ -19,7 +19,7 @@ const WWW_URL = `(?<![A-Za-z0-9._%+@/-])www\\.[${URL_CHARS}]+`
 // ローカル部は直前が同じ文字種のときは途中から始めない。ドメインは 1 つ以上のドット区切りで、末尾（TLD）は英字 2 文字以上。
 const EMAIL = '(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}'
 // 先に当たるものが優先（https://user@host の @ をメールとして拾わないよう、URL を先に置く）。
-const CANDIDATE = new RegExp(`${SCHEME_URL}|${WWW_URL}|${EMAIL}`, 'g')
+const CANDIDATE = new RegExp(`${SCHEME_URL}|${WWW_URL}|${EMAIL}`, 'gi')
 
 const CLOSERS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 // 文末の句読点として URL に含めない文字
