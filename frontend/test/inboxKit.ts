@@ -47,6 +47,8 @@ export function installMocks(): void {
     Archive: binding('Archive'),
     Unarchive: binding('Unarchive'),
     Trash: binding('Trash'),
+    ReportSpam: binding('ReportSpam'),
+    NotSpam: binding('NotSpam'),
     MarkRead: binding('MarkRead'),
     Refresh: binding('Refresh'),
   }))

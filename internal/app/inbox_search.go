@@ -13,7 +13,7 @@ import (
 // 入力の検証と対象アカウントの解決だけここで行い、検索の本体は searchcore.Search。
 func (s *InboxService) Search(ctx context.Context, q dto.SearchQuery) (dto.ThreadPage, error) {
 	query := trimmed(q.Q)
-	if query == "" {
+	if query == "" && !q.InSpam {
 		return dto.ThreadPage{}, validation("検索クエリを入力してください。")
 	}
 	limit, err := pageLimit(q.Limit)
@@ -30,6 +30,6 @@ func (s *InboxService) Search(ctx context.Context, q dto.SearchQuery) (dto.Threa
 	}
 	return searchcore.Search(ctx, searchcore.Params{
 		Deps: (*deps.Deps)(s.d), Accounts: targetAccounts(list, q.AccountIDs), States: states,
-		Query: query, Limit: limit, MaxFetchRounds: maxFetchRounds, Meta: s.meta,
+		Query: query, InSpam: q.InSpam, Limit: limit, MaxFetchRounds: maxFetchRounds, Meta: s.meta,
 	}), nil
 }

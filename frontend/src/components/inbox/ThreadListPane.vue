@@ -57,6 +57,7 @@ const emptyText = computed(() => {
   if (inbox.mode === 'search') return common.list.emptySearch
   if (inbox.view === 'sent') return common.list.emptySent
   if (inbox.view === 'archive') return common.list.emptyArchive
+  if (inbox.view === 'spam') return common.list.emptySpam
   if (inbox.filter.unreadOnly || inbox.tab === 'new') return common.list.emptyUnread
   return inbox.tab === 'primary' || inbox.tab === 'social' || inbox.tab === 'promotions'
     ? common.list.emptyCategory
@@ -98,7 +99,7 @@ async function toggleLabel(labelId: string): Promise<void> {
     <AccountChips v-if="layout.hasTabBar" />
     <DraftList v-if="drafts.active" />
     <template v-else>
-      <!-- カテゴリのタブは受信箱だけ（送信済み・アーカイブには無い） -->
+      <!-- カテゴリのタブは受信箱だけ（送信済み・アーカイブ・迷惑メールには無い） -->
       <InboxTabs v-if="inbox.mode === 'inbox' && inbox.view === 'inbox'" :model-value="inbox.tab" @update:model-value="inbox.setTab" />
       <ListToolbar
         :selected-count="targets.length"
@@ -106,6 +107,7 @@ async function toggleLabel(labelId: string): Promise<void> {
         :searching="inbox.mode === 'search'"
         :unread-only="inbox.filter.unreadOnly"
         :unread-only-available="viewShowsUnreadOnly(inbox.view)"
+        :spam="inbox.view === 'spam' && inbox.mode === 'inbox'"
         :compact="layout.isStack"
         :label-enabled="labelEnabled"
         :labels="labelItems"
@@ -114,6 +116,8 @@ async function toggleLabel(labelId: string): Promise<void> {
         @update:unread-only="(v) => inbox.setFilter({ accountIds: inbox.filter.accountIds, unreadOnly: v })"
         @archive="inbox.archive(targets)"
         @trash="inbox.trash(targets)"
+        @report-spam="inbox.reportSpam(targets)"
+        @not-spam="inbox.notSpam(targets)"
         @toggle-read="(read) => inbox.markRead(targets, read)"
         @open-labels="loadLabels"
         @label="toggleLabel"

@@ -1,19 +1,21 @@
 // アーカイブ・ゴミ箱・既読/未読・ラベルの楽観的更新。リストから即時反映し、失敗時は元へ戻してエラーアラート。
-// アーカイブ・ゴミ箱は成功直後にスナックバー（「元に戻す」）を出し、戻すと Gmail 側も元の状態に戻す（ガイド O3）。
+// アーカイブ・ゴミ箱・迷惑メールの報告／迷惑メールではない は成功直後にスナックバー（「元に戻す」）を出し、戻すと Gmail 側も元の状態に戻す（ガイド O3）。
 import type { Ref } from 'vue'
 import type {
   ThreadRef,
   ThreadSummary,
-} from '../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
-import * as InboxService from '../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/inboxservice'
-import type { AppError } from '../lib/api'
-import { list } from '../lib/api'
-import { failedRefsOf } from '../lib/errorEffects'
-import { keyOf, removeKeys, restoreRemoved } from '../lib/inboxItems'
-import { common } from '../lib/messages'
-import type { useUiStore } from './ui'
+} from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
+import * as InboxService from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/inboxservice'
+import type { AppError } from '../../lib/api'
+import { list } from '../../lib/api'
+import { failedRefsOf } from '../../lib/errorEffects'
+import { keyOf, removeKeys, restoreRemoved } from '../../lib/inboxItems'
+import { common } from '../../lib/messages'
+import type { useUiStore } from '../ui'
 
-type Op = 'archive' | 'trash' | 'read' | 'unread'
+/** 一覧から外れる操作（成功後にスナックバーで知らせ、「元に戻す」できる）。spam＝迷惑メールとして報告、notSpam＝迷惑メールではない（受信箱へ戻す）。 */
+type RemovalOp = 'archive' | 'trash' | 'spam' | 'notSpam'
+type Op = RemovalOp | 'read' | 'unread'
 
 export interface MutationDeps {
   items: Ref<ThreadSummary[]>
@@ -41,6 +43,8 @@ export interface MutationDeps {
 const OP_FAILED: Record<Op, string> = {
   archive: common.op.archiveFailed,
   trash: common.op.trashFailed,
+  spam: common.op.reportSpamFailed,
+  notSpam: common.op.notSpamFailed,
   read: common.op.markReadFailed,
   unread: common.op.markReadFailed,
 }
@@ -52,6 +56,10 @@ export function useInboxMutations(d: MutationDeps) {
         return d.api(InboxService.Archive(refs))
       case 'trash':
         return d.api(InboxService.Trash(refs))
+      case 'spam':
+        return d.api(InboxService.ReportSpam(refs))
+      case 'notSpam':
+        return d.api(InboxService.NotSpam(refs, true))
       default:
         return d.api(InboxService.MarkRead(refs, op === 'read'))
     }
@@ -59,7 +67,7 @@ export function useInboxMutations(d: MutationDeps) {
 
   /** 楽観的に反映し、元に戻すための関数（失敗した ref の集合があればそれだけ）を返す。 */
   function applyOptimistic(op: Op, keys: Set<string>): (failed?: Set<string>) => void {
-    const removes = op === 'archive' || op === 'trash' || (op === 'read' && d.hidesRead())
+    const removes = op === 'read' ? d.hidesRead() : op !== 'unread'
     if (!removes) {
       const prev = new Map<string, boolean>()
       d.items.value = d.items.value.map((t) => {
@@ -106,7 +114,7 @@ export function useInboxMutations(d: MutationDeps) {
       if (op === 'read' || op === 'unread') {
         const byKey = new Map(list(updated).map((t) => [keyOf(t), t]))
         d.items.value = d.items.value.map((t) => byKey.get(keyOf(t)) ?? t)
-      } else if (op === 'archive' || op === 'trash') {
+      } else {
         announceRemoval(op, refs, wasInInbox, view)
       }
       return true
@@ -146,19 +154,18 @@ export function useInboxMutations(d: MutationDeps) {
     d.items.value = restoreRemoved(d.items.value, back)
   }
 
-  /** アーカイブ・ゴミ箱の取り消し。`backToInbox` はゴミ箱を戻すとき INBOX も付け直すか。失敗はエラーアラート（再試行つき）。 */
+  /**
+   * 一覧から外した操作の取り消し。`backToInbox` はゴミ箱・迷惑メールの報告を戻すとき INBOX も付け直すか。失敗はエラーアラート（再試行つき）。
+   * 迷惑メールではない（受信箱へ戻した）の取り消しは、迷惑メールとして報告し直す。
+   */
   async function undoRemoval(
-    op: 'archive' | 'trash',
+    op: RemovalOp,
     refs: ThreadRef[],
     backToInbox: boolean,
     view: string,
   ): Promise<void> {
     try {
-      const restored =
-        op === 'archive'
-          ? await d.api(InboxService.Unarchive(refs))
-          : await d.api(InboxService.Untrash(refs, backToInbox))
-      reinsert(list(restored), view)
+      reinsert(list(await callUndo(op, refs, backToInbox)), view)
     } catch (e) {
       const err = e as AppError
       if (err.code === 'NOT_FOUND') {
@@ -176,15 +183,38 @@ export function useInboxMutations(d: MutationDeps) {
     }
   }
 
-  /** 成功したアーカイブ・ゴミ箱をスナックバーで知らせる。`wasInInbox` は一覧にあった行の受信箱判定（一覧に無ければ受信箱にあったとみなす）。`view` は除去したときの表示条件。 */
+  function callUndo(
+    op: RemovalOp,
+    refs: ThreadRef[],
+    backToInbox: boolean,
+  ): Promise<ThreadSummary[] | null> {
+    switch (op) {
+      case 'archive':
+        return d.api(InboxService.Unarchive(refs))
+      case 'trash':
+        return d.api(InboxService.Untrash(refs, backToInbox))
+      case 'spam':
+        return d.api(InboxService.NotSpam(refs, backToInbox))
+      case 'notSpam':
+        return d.api(InboxService.ReportSpam(refs))
+    }
+  }
+
+  const REMOVED_MESSAGE: Record<RemovalOp, (n: number) => string> = {
+    archive: common.op.archived,
+    trash: common.op.trashed,
+    spam: common.op.reportedSpam,
+    notSpam: common.op.notSpamDone,
+  }
+
+  /** 成功したアーカイブ・ゴミ箱・迷惑メールの報告／戻しをスナックバーで知らせる。`wasInInbox` は一覧にあった行の受信箱判定（一覧に無ければ受信箱にあったとみなす）。`view` は除去したときの表示条件。 */
   function announceRemoval(
-    op: 'archive' | 'trash',
+    op: RemovalOp,
     refs: ThreadRef[],
     wasInInbox: Map<string, boolean>,
     view: string,
   ): void {
-    const message =
-      op === 'archive' ? common.op.archived(refs.length) : common.op.trashed(refs.length)
+    const message = REMOVED_MESSAGE[op](refs.length)
     const inbox = refs.filter((r) => wasInInbox.get(keyOf(r)) !== false)
     const others = refs.filter((r) => wasInInbox.get(keyOf(r)) === false)
     // アーカイブは INBOX を外すだけなので、受信箱に無かったスレッドは何も変わっておらず、取り消す対象が無い（「元に戻す」は出さない）
@@ -193,8 +223,11 @@ export function useInboxMutations(d: MutationDeps) {
       return
     }
     const undo = async () => {
+      // 迷惑メールではない は INBOX を付けて戻した操作なので、全件を報告し直せばよい（受信箱かどうかの区別は要らない）
+      if (op === 'notSpam') return undoRemoval(op, refs, false, view)
       if (inbox.length > 0) await undoRemoval(op, inbox, true, view)
-      if (op === 'trash' && others.length > 0) await undoRemoval(op, others, false, view)
+      // ゴミ箱・迷惑メールの報告は、受信箱に無かったスレッドも元（受信箱以外）へ戻す。INBOX は付けない
+      if (op !== 'archive' && others.length > 0) await undoRemoval(op, others, false, view)
     }
     d.ui.pushSnackbar(message, { label: common.op.undo, run: () => void undo() })
   }
@@ -220,6 +253,8 @@ export function useInboxMutations(d: MutationDeps) {
   return {
     archive: (refs: ThreadRef[]) => mutate('archive', refs),
     trash: (refs: ThreadRef[]) => mutate('trash', refs),
+    reportSpam: (refs: ThreadRef[]) => mutate('spam', refs),
+    notSpam: (refs: ThreadRef[]) => mutate('notSpam', refs),
     markRead: (refs: ThreadRef[], read: boolean) => mutate(read ? 'read' : 'unread', refs),
     modifyLabel,
   }

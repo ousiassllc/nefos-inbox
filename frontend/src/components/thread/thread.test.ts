@@ -199,6 +199,7 @@ describe('展開規則（threadView）', () => {
       subject: 's',
       messages: msgs,
       labels: [],
+      inSpam: false,
     }
   }
 

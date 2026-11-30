@@ -44,12 +44,15 @@ const subject = computed(() => props.detail.subject || msg.noSubject)
       <BackToListButton />
       <h2 class="subject" data-testid="thread-subject">{{ subject }}</h2>
       <div class="actions">
-        <BaseTooltip :text="common.shortcutHint(msg.archive, SHORTCUT_KEYS.archive)">
+        <!-- 迷惑メールのスレッドは INBOX が無いのでアーカイブは意味がない。代わりに「迷惑メールではない」（受信箱へ戻す）を出す -->
+        <BaseButton v-if="detail.inSpam" size="sm" variant="primary" data-testid="act-not-spam" @click="store.notSpam()">{{ msg.notSpam }}</BaseButton>
+        <BaseTooltip v-else :text="common.shortcutHint(msg.archive, SHORTCUT_KEYS.archive)">
           <BaseButton size="sm" data-testid="act-archive" @click="store.archive()">{{ msg.archive }}</BaseButton>
         </BaseTooltip>
         <BaseTooltip :text="common.shortcutHint(msg.trash, SHORTCUT_KEYS.trash)">
           <BaseButton size="sm" data-testid="act-trash" @click="store.trash()">{{ msg.trash }}</BaseButton>
         </BaseTooltip>
+        <BaseButton v-if="!detail.inSpam" size="sm" data-testid="act-report-spam" @click="store.reportSpam()">{{ msg.reportSpam }}</BaseButton>
         <BaseTooltip :text="summarizeHint ?? msg.aiSummarize">
           <BaseButton size="sm" :disabled="summarizeDisabled" data-testid="act-ai-summarize" @click="emit('summarize')">
             {{ msg.aiSummarize }}

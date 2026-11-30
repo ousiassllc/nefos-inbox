@@ -69,6 +69,7 @@ export const common = {
     emptySearch: '一致するスレッドがありません。',
     emptySent: '送信済みのメールはありません。',
     emptyArchive: 'アーカイブしたメールはありません。',
+    emptySpam: '迷惑メールはありません。',
     /** 取得に失敗したアカウントがあり、1 件も読み込めなかったとき（「メールがない」とは言わない） */
     emptyFailed: 'メールを取得できませんでした。',
     /** 一部のアカウントが取得に失敗したときの一覧上の案内（#392） */
@@ -99,6 +100,8 @@ export const common = {
     markUnread: '未読にする',
     archive: 'アーカイブ',
     trash: 'ゴミ箱へ移動',
+    reportSpam: '迷惑メールとして報告',
+    notSpam: '迷惑メールではない',
     label: 'ラベル',
     labelLoading: 'ラベルを読み込み中…',
     labelEmpty: 'ラベルがありません',
@@ -118,10 +121,16 @@ export const common = {
     archived: (n: number) => (n === 1 ? 'アーカイブしました。' : `${n} 件をアーカイブしました。`),
     trashed: (n: number) =>
       n === 1 ? 'ゴミ箱へ移動しました。' : `${n} 件をゴミ箱へ移動しました。`,
+    reportedSpam: (n: number) =>
+      n === 1 ? '迷惑メールとして報告しました。' : `${n} 件を迷惑メールとして報告しました。`,
+    notSpamDone: (n: number) =>
+      n === 1 ? '受信箱に戻しました。' : `${n} 件を受信箱に戻しました。`,
     undo: '元に戻す',
     undoFailed: '元に戻せませんでした。',
     archiveFailed: 'アーカイブに失敗しました。元に戻しました。',
     trashFailed: 'ゴミ箱への移動に失敗しました。元に戻しました。',
+    reportSpamFailed: '迷惑メールとしての報告に失敗しました。元に戻しました。',
+    notSpamFailed: '受信箱への移動に失敗しました。元に戻しました。',
     markReadFailed: '既読・未読の変更に失敗しました。元に戻しました。',
     labelFailed: 'ラベルの変更に失敗しました。',
     labelUpdated: 'ラベルを更新しました。',

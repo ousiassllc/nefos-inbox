@@ -20,7 +20,7 @@ beforeEach(resetKit)
 
 const inInbox = (t: ReturnType<typeof thread>, v: boolean) => ({ ...t, inInbox: v })
 
-describe('見る場所（受信箱・下書き・送信済み・アーカイブ）', () => {
+describe('見る場所（受信箱・下書き・送信済み・アーカイブ・迷惑メール）', () => {
   test('送信済みは Gmail の検索で引き、アカウントの絞り込みと組み合わせて効く（仕事アカウントの送信済みだけ）', async () => {
     responses.Search = page([inInbox(thread('a1', 's1', 100, false), false)])
     const s = useInboxStore()
@@ -47,6 +47,35 @@ describe('見る場所（受信箱・下書き・送信済み・アーカイブ�
     expect(ids(s)).toEqual(['old'])
   })
 
+  test('迷惑メールは Search の inSpam で全アカウント分を引き、アカウントの絞り込みが効く', async () => {
+    responses.Search = page([inInbox(thread('a1', 'sp1', 100, true), false)])
+    const s = useInboxStore()
+    await s.load()
+    await s.setView('spam')
+    let last = callsOf('Search').at(-1)?.args[0] as {
+      q: string
+      inSpam: boolean
+      accountIds: string[]
+    }
+    expect(last.inSpam).toBe(true)
+    expect(last.q).toBe('')
+    expect(last.accountIds).toEqual([])
+    expect(ids(s)).toEqual(['sp1'])
+
+    await s.setFilter({ accountIds: ['a2'], unreadOnly: true })
+    last = callsOf('Search').at(-1)?.args[0] as typeof last
+    expect(last.inSpam).toBe(true)
+    expect(last.q).toBe('is:unread')
+    expect(last.accountIds).toEqual(['a2'])
+  })
+
+  test('送信済み・アーカイブの検索は inSpam を立てない（迷惑メールは出さない）', async () => {
+    const s = useInboxStore()
+    await s.setView('archive')
+    await s.setView('sent')
+    for (const c of callsOf('Search')) expect((c.args[0] as { inSpam: boolean }).inSpam).toBe(false)
+  })
+
   test('受信箱へ戻すと ListInbox で引き直し、絞り込みと未読のみは保つ', async () => {
     const s = useInboxStore()
     await s.setFilter({ accountIds: ['a2'], unreadOnly: true })
@@ -65,6 +94,9 @@ describe('見る場所（受信箱・下書き・送信済み・アーカイブ�
     expect(viewSearchQuery('archive', false)).toBe('-in:inbox')
     expect(viewSearchQuery('sent', true)).toBe('in:sent')
     expect(viewSearchQuery('inbox', true)).toBeUndefined()
+    expect(viewSearchQuery('spam', false)).toBe('')
+    expect(viewSearchQuery('spam', true)).toBe('is:unread')
+    expect(hidesReadOf('inbox', 'spam', 'all', true)).toBe(true)
     expect(hidesReadOf('inbox', 'sent', 'all', true)).toBe(false)
     expect(hidesReadOf('inbox', 'archive', 'all', true)).toBe(true)
     expect(hidesReadOf('inbox', 'inbox', 'new', false)).toBe(true)

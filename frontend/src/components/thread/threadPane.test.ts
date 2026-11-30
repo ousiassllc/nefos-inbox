@@ -81,6 +81,38 @@ describe('ThreadPane', () => {
     expect(w.find('[data-testid="open-draft"]').exists()).toBe(true)
   })
 
+  test('通常のスレッドには「迷惑メールとして報告」と返信の入口を出す（「迷惑メールではない」は出さない）', async () => {
+    ctl.responses.GetThread = detail(false)
+    const store = useThreadStore()
+    const w = mount(ThreadPane)
+    await store.open(REF)
+    await w.vm.$nextTick()
+    expect(w.find('[data-testid="act-report-spam"]').exists()).toBe(true)
+    expect(w.find('[data-testid="act-not-spam"]').exists()).toBe(false)
+    expect(w.find('[data-testid="act-archive"]').exists()).toBe(true)
+    expect(w.find('[data-testid="spam-notice"]').exists()).toBe(false)
+    expect(w.find('[data-testid="reply-bar"]').exists()).toBe(true)
+  })
+
+  test('迷惑メールのスレッドは中身を見られ、返信・下書きの入口とアーカイブ・報告を出さず、「迷惑メールではない」で戻せる', async () => {
+    ctl.responses.GetThread = detail(false, { inSpam: true, draftId: 'd1' })
+    ctl.responses.NotSpam = []
+    const store = useThreadStore()
+    const w = mount(ThreadPane)
+    await store.open(REF)
+    await w.vm.$nextTick()
+    expect(w.get('[data-testid="thread-scroll"]').text()).toContain('hi')
+    expect(w.find('[data-testid="spam-notice"]').exists()).toBe(true)
+    expect(w.find('[data-testid="reply-bar"]').exists()).toBe(false)
+    expect(w.find('[data-testid="reply-all"]').exists()).toBe(false)
+    expect(w.find('[data-testid="open-draft"]').exists()).toBe(false)
+    expect(w.find('[data-testid="act-report-spam"]').exists()).toBe(false)
+    expect(w.find('[data-testid="act-archive"]').exists()).toBe(false)
+
+    await w.get('[data-testid="act-not-spam"]').trigger('click')
+    expect(callsOf('NotSpam')[0].args).toEqual([[REF], true])
+  })
+
   test('ヘッダの「未読にする」で markRead(false) が呼ばれる', async () => {
     ctl.responses.GetThread = detail(false)
     const store = useThreadStore()

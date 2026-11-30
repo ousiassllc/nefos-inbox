@@ -13,6 +13,9 @@ import (
 	"github.com/ousiassllc/nefos-inbox/internal/gmail"
 )
 
+// labelSpam は迷惑メールのシステムラベル。
+const labelSpam = "SPAM"
+
 // ThreadService はスレッド詳細・添付保存・リンクを開く（バインディング仕様 §4）。
 // 添付保存・リンクは thread_actions.go、本文 HTML の加工は thread_html.go。
 type ThreadService struct{ d *Deps }
@@ -54,6 +57,7 @@ func (s *ThreadService) GetThread(ctx context.Context, ref dto.ThreadRef) (dto.T
 			present[l] = struct{}{}
 		}
 	}
+	_, detail.InSpam = present[labelSpam]
 	for _, l := range userLabelsDTO(labels) {
 		if _, ok := present[l.ID]; ok {
 			detail.Labels = append(detail.Labels, l)

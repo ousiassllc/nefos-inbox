@@ -15,6 +15,10 @@ export const thread = {
   // ヘッダの操作
   archive: 'アーカイブ',
   trash: 'ゴミ箱へ移動',
+  reportSpam: '迷惑メールとして報告',
+  notSpam: '迷惑メールではない',
+  spamNotice:
+    'このメールは迷惑メールに振り分けられています。リンクや添付ファイルは開かないでください。',
   label: 'ラベル',
   markUnread: '未読にする',
   markRead: '既読にする',

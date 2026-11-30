@@ -10,6 +10,7 @@ import {
 import { useComposeStore } from '../stores/compose'
 import { useDraftsStore } from '../stores/drafts'
 import { useInboxStore } from '../stores/inbox'
+import { useThreadStore } from '../stores/thread'
 import { useUiStore } from '../stores/ui'
 
 const G_TIMEOUT_MS = 1500
@@ -19,6 +20,7 @@ export function useShortcuts(): void {
   const inbox = useInboxStore()
   const compose = useComposeStore()
   const drafts = useDraftsStore()
+  const thread = useThreadStore()
   const ui = useUiStore()
   let pendingG = false
   let gTimer: ReturnType<typeof setTimeout> | undefined
@@ -29,9 +31,26 @@ export function useShortcuts(): void {
     if (v) gTimer = setTimeout(() => setPendingG(false), G_TIMEOUT_MS)
   }
 
+  /** 開いているスレッドが迷惑メールか。迷惑メールには返信・転送・アーカイブをしない（ボタンも出さないので、キーも受け付けない）。 */
+  function openThreadIsSpam(): boolean {
+    const ref = inbox.selectedRef
+    const cur = thread.current
+    return (
+      ref !== undefined &&
+      cur?.inSpam === true &&
+      cur.account.id === ref.accountId &&
+      cur.threadId === ref.threadId
+    )
+  }
+
   function openReply(mode: 'reply' | 'reply_all' | 'forward'): void {
     const ref = inbox.selectedRef
-    if (ref) void compose.open({ mode, ref })
+    if (ref && !openThreadIsSpam()) void compose.open({ mode, ref })
+  }
+
+  /** アーカイブの対象に迷惑メールが含まれるか（迷惑メールの一覧を見ている間、または開いているスレッドが迷惑メール）。受信箱が無いので何も起きない。 */
+  function archiveTargetsSpam(): boolean {
+    return (inbox.mode === 'inbox' && inbox.view === 'spam') || openThreadIsSpam()
   }
 
   function closeOrClear(): void {
@@ -56,7 +75,9 @@ export function useShortcuts(): void {
     prev: () => move(-1),
     open: () => inbox.openCursor(),
     escape: closeOrClear,
-    archive: () => void inbox.archive(inbox.targetRefs),
+    archive: () => {
+      if (!archiveTargetsSpam()) void inbox.archive(inbox.targetRefs)
+    },
     trash: () => void inbox.trash(inbox.targetRefs),
     markRead: () => void inbox.markRead(inbox.targetRefs, true),
     markUnread: () => void inbox.markRead(inbox.targetRefs, false),

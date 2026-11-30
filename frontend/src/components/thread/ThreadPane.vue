@@ -105,6 +105,7 @@ function openDraft(): void {
         @summarize="ai.start('summarize')"
       />
       <div v-show="!composeExpanded" ref="scrollEl" v-overlay-scroll="{ flashOn: openKey }" class="scroll" data-testid="thread-scroll">
+        <p v-if="detail.inSpam" class="spam-notice" role="note" data-testid="spam-notice">{{ msg.spamNotice }}</p>
         <ThreadAiPanel :flow="ai" />
         <MessageCard
           v-for="m in messages"
@@ -121,7 +122,8 @@ function openDraft(): void {
         :expanded="composeExpanded"
         @toggle-expand="setComposeExpanded(!composeExpanded)"
       />
-      <ReplyBar v-else :draft-id="detail.draftId" @open="openReply" @open-draft="openDraft" />
+      <!-- 迷惑メールのスレッドには返信・転送・AI 下書きの入口を出さない（作成画面が開かないので、AI で下書きも出ない） -->
+      <ReplyBar v-else-if="!detail.inSpam" :draft-id="detail.draftId" @open="openReply" @open-draft="openDraft" />
     </template>
   </section>
 </template>
@@ -149,6 +151,17 @@ function openDraft(): void {
   margin: 0;
   font-size: var(--font-size-base);
   color: var(--ink);
+}
+
+.spam-notice {
+  margin: 0;
+  padding: var(--s-2) var(--pad-card-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
 }
 
 .scroll {
