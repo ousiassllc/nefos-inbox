@@ -28,7 +28,7 @@ describe('ThreadList の listbox フォーカスリング（#337）', () => {
     const overlay = block(style, '.frame::after')
     expect(overlay).toMatch(/position:\s*absolute;/)
     expect(overlay).toMatch(/inset:\s*0;/)
-    expect(overlay).toMatch(/z-index:\s*1;/)
+    expect(overlay).toMatch(/z-index:\s*var\(--z-base\);/)
     expect(overlay).toMatch(/pointer-events:\s*none;/)
     // z-index が枠の外へ漏れないよう、枠が自分の積層文脈を作る
     expect(block(style, '.frame')).toMatch(/isolation:\s*isolate;/)
