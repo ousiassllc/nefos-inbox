@@ -3,6 +3,7 @@
 package logcore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/ousiassllc/nefos-inbox/internal/app/appcore"
 	"github.com/ousiassllc/nefos-inbox/internal/app/apperr"
 	"github.com/ousiassllc/nefos-inbox/internal/app/deps"
 	"github.com/ousiassllc/nefos-inbox/internal/app/dto"
@@ -121,17 +123,13 @@ func (s *Service) ExportLogs(ctx context.Context) (dto.ExportLogsResult, error) 
 		return dto.ExportLogsResult{}, nil
 	}
 	defer target.Close()
-	path := target.Path()
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // 利用者が保存ダイアログで選んだパス
-	if err != nil {
+	// 失敗しても、選ばれたパスに元からあったファイルを壊さないよう、zip はメモリに作って一時ファイル経由で置き換える
+	// （ログは最大 5 MB × 6 ファイル）。
+	var buf bytes.Buffer
+	if err := logging.ExportZip(Dir(s.d), &buf); err != nil {
 		return dto.ExportLogsResult{}, apperr.Wrap(apperr.AttachmentIO, "ログを書き出せません。", err)
 	}
-	if err := logging.ExportZip(Dir(s.d), f); err != nil {
-		_ = f.Close()
-		_ = os.Remove(path) // 途中までの zip を残さない
-		return dto.ExportLogsResult{}, apperr.Wrap(apperr.AttachmentIO, "ログを書き出せません。", err)
-	}
-	if err := f.Close(); err != nil {
+	if err := appcore.WriteFileReplacingMode(target.Path(), buf.Bytes(), 0o600); err != nil {
 		return dto.ExportLogsResult{}, apperr.Wrap(apperr.AttachmentIO, "ログを書き出せません。", err)
 	}
 	location, err := target.Commit(ctx)

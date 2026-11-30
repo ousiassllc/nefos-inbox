@@ -153,6 +153,27 @@ func TestExportLogsWriteFailureDoesNotCommit(t *testing.T) {
 	assert.Equal(t, 1, e.Files.Closed)
 }
 
+// 書き出しに失敗しても、選ばれたパスに元からあったファイルは壊さず、一時ファイルも残さない。
+func TestExportLogsFailureKeepsExistingFile(t *testing.T) {
+	svc, e, _ := newLogSvc(t)
+	logDir := filepath.Join(e.Deps.DataDir, "logs")
+	// ローテーション済みログの名前でフォルダを置き、読み取りを（OS に依存せず）失敗させる。
+	require.NoError(t, os.MkdirAll(filepath.Join(logDir, "hitomado-20200101-000000.log"), 0o700))
+	outDir := t.TempDir()
+	e.Files.Path = filepath.Join(outDir, "out.zip")
+	require.NoError(t, os.WriteFile(e.Files.Path, []byte("previous"), 0o600))
+
+	_, err := svc.ExportLogs(t.Context())
+	requireCode(t, apperr.AttachmentIO, err)
+	got, readErr := os.ReadFile(e.Files.Path)
+	require.NoError(t, readErr)
+	assert.Equal(t, "previous", string(got))
+	entries, readErr := os.ReadDir(outDir)
+	require.NoError(t, readErr)
+	require.Len(t, entries, 1, "一時ファイルが残っていない")
+	assert.Zero(t, e.Files.Committed)
+}
+
 func TestExportLogsCancelWritesNothing(t *testing.T) {
 	svc, e, _ := newLogSvc(t)
 	e.Files.Cancel = true
