@@ -13,6 +13,7 @@ export const thread = {
   labelsEmpty: 'ラベルがありません',
 
   // ヘッダの操作
+  actions: 'スレッドの操作',
   archive: 'アーカイブ',
   trash: 'ゴミ箱へ移動',
   reportSpam: '迷惑メールとして報告',

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { Label } from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
 import * as InboxService from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/inboxservice'
+import { usePlaces } from '../../composables/usePlaces'
 import { call, list, parseBindingError } from '../../lib/api'
 import { keyOf } from '../../lib/inboxItems'
 import { viewShowsUnreadOnly } from '../../lib/inboxViews'
@@ -25,6 +26,7 @@ const ui = useUiStore()
 const layout = useLayoutStore()
 const compose = useComposeStore()
 const drafts = useDraftsStore()
+const places = usePlaces()
 
 const labels = ref<Label[]>([])
 const labelsLoading = ref(false)
@@ -91,7 +93,7 @@ async function toggleLabel(labelId: string): Promise<void> {
   <section class="pane" :aria-label="drafts.active ? draftsMsg.label : common.list.label">
     <!-- サイドバーの代わりに下 4 タブを使うレイアウト（2 ペイン・1 画面ずつ）の上部バー -->
     <header v-if="layout.hasTabBar" class="head">
-      <span class="app-name">{{ common.appName }}</span>
+      <span class="app-name">{{ places.title.value }}</span>
       <BaseButton size="sm" variant="primary" data-testid="head-compose" @click="compose.open({ mode: 'new' })">{{ common.sidebar.compose }}</BaseButton>
     </header>
     <SearchBar v-if="!drafts.active" :active="inbox.mode === 'search'" :query="inbox.searchQuery" @search="inbox.runSearch" @clear="inbox.clearSearch" />

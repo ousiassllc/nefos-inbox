@@ -9,6 +9,8 @@ defineOptions({ inheritAttrs: false })
 withDefaults(
   defineProps<{
     label: string
+    /** ツールチップを `label` と別の文言にする（押せない理由の案内など。読み上げの名前は `label` のまま） */
+    tooltip?: string
     /** 指定するとツールチップを「ラベル (キー)」にする（無ければラベルだけ。どちらも `title` は出さない） */
     shortcut?: string
     variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
@@ -21,7 +23,7 @@ withDefaults(
 </script>
 
 <template>
-  <BaseTooltip :text="shortcut ? common.shortcutHint(label, shortcut) : label">
+  <BaseTooltip :text="tooltip ?? (shortcut ? common.shortcutHint(label, shortcut) : label)">
     <button
       v-bind="$attrs"
       v-ripple

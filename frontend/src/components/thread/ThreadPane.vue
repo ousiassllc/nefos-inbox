@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MailOpen } from '@iconoir/vue'
+import { MailOpen, ShieldAlert } from '@iconoir/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { thread as msg } from '../../lib/messages'
 import { vOverlayScroll } from '../../lib/overlayScroll'
@@ -105,7 +105,10 @@ function openDraft(): void {
         @summarize="ai.start('summarize')"
       />
       <div v-show="!composeExpanded" ref="scrollEl" v-overlay-scroll="{ flashOn: openKey }" class="scroll" data-testid="thread-scroll">
-        <p v-if="detail.inSpam" class="spam-notice" role="note" data-testid="spam-notice">{{ msg.spamNotice }}</p>
+        <div v-if="detail.inSpam" class="spam-notice" role="note" data-testid="spam-notice">
+          <ShieldAlert class="icon icon-sm notice-icon" aria-hidden="true" />
+          <p class="notice-text">{{ msg.spamNotice }}</p>
+        </div>
         <ThreadAiPanel :flow="ai" />
         <MessageCard
           v-for="m in messages"
@@ -153,15 +156,38 @@ function openDraft(): void {
   color: var(--ink);
 }
 
+/* 一覧の失敗の案内（InboxFailureNotice）と同じ見た目: 選択行と同じ無彩色の面（--accent-soft）・枠なし・ミュートのアイコン。警告色では塗らない */
 .spam-notice {
-  margin: 0;
-  padding: var(--s-2) var(--pad-card-sm);
-  border: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-4);
   border-radius: var(--r-lg);
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--ink);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
+}
+
+.notice-icon {
+  flex: none;
+  margin-top: var(--s-1);
+  color: var(--mute);
+}
+
+/* 日本語は文節単位で折り返し、語を途中で割らない（auto-phrase。非対応の WebView は keep-all で句点の後だけで折る）。 */
+.notice-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+  word-break: keep-all;
+}
+
+@supports (word-break: auto-phrase) {
+  .notice-text {
+    word-break: auto-phrase;
+  }
 }
 
 .scroll {
