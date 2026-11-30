@@ -118,7 +118,7 @@ export function cleanRichHtml(html: string): string {
 export function normalizeLinkUrl(raw: string): string | undefined {
   const url = raw.trim()
   if (url === '' || /\s/.test(url)) return undefined
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)
+  const scheme = /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.exec(url) // host:port はスキームではない
   if (scheme) return ALLOWED_URI.test(url) ? url : undefined
   if (/^[^/@\s]+@[^/@\s]+$/.test(url)) return `mailto:${url}`
   if (url.startsWith('//')) return undefined
