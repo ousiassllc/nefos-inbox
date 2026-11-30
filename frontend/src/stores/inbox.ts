@@ -35,7 +35,7 @@ export const useInboxStore = defineStore('inbox', () => {
   })
   /** 受信箱のタブ。セッション中だけ保持し（アカウントの切り替え・検索のあとも維持）、保存しない。起動時は「すべて」 */
   const tab = ref<InboxTab>('all')
-  /** 見る場所（受信箱・下書き・送信済み・アーカイブ）。アカウントの絞り込みとは別の軸。セッション中だけ保持し、保存しない。起動時は受信箱 */
+  /** 見る場所（受信箱・下書き・送信済み・アーカイブ・迷惑メール）。アカウントの絞り込みとは別の軸。セッション中だけ保持し、保存しない。起動時は受信箱 */
   const view = ref<views.InboxView>('inbox')
   const mode = ref<'inbox' | 'search'>('inbox')
   const searchQuery = ref('')
@@ -62,13 +62,13 @@ export const useInboxStore = defineStore('inbox', () => {
   const hasMore = computed(() => nextCursor.value !== undefined && nextCursor.value !== '')
 
   const api = makeApi(ui, accounts.markNeedsReauth)
-
   const viewKey = () =>
     viewKeyOf(mode.value, searchQuery.value, tab.value, filter.value, view.value)
 
   const mutations = useInboxMutations({
     items,
     hidesRead: () => views.hidesReadOf(mode.value, view.value, tab.value, filter.value.unreadOnly),
+    inSpamView: () => mode.value === 'inbox' && view.value === 'spam',
     searching: () => mode.value === 'search' || view.value !== 'inbox',
     viewKey,
     pendingRemoval,
@@ -89,8 +89,8 @@ export const useInboxStore = defineStore('inbox', () => {
   async function fetchPage(cursor?: string): Promise<ThreadPage> {
     const base = { accountIds: [...filter.value.accountIds], limit: PAGE_SIZE, cursor }
     if (mode.value === 'search') return api(InboxService.Search({ q: searchQuery.value, ...base }))
-    const other = await views.fetchViewPage(view.value, filter.value.unreadOnly, (q) =>
-      api(InboxService.Search({ q, ...base })),
+    const other = await views.fetchViewPage(view.value, filter.value.unreadOnly, (q, inSpam) =>
+      api(InboxService.Search({ q, inSpam, ...base })),
     )
     if (other) return other
     return api(

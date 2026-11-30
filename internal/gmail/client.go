@@ -41,6 +41,9 @@ type ListQuery struct {
 	LabelIDs   []string // 例: ["INBOX"]
 	PageToken  string
 	MaxResults int64
+	// IncludeSpamTrash は迷惑メール・ゴミ箱のスレッドも対象にする（threads.list の includeSpamTrash）。
+	// 既定（false）では SPAM・TRASH のスレッドは検索にも LabelIDs の指定にも出ないので、迷惑メールを引くときは LabelIDs: ["SPAM"] と併せて立てる。
+	IncludeSpamTrash bool
 }
 
 // ThreadStub は threads.list の 1 件。

@@ -12,7 +12,7 @@ import CountBadge from '../ui/CountBadge.vue'
 import AgentMascot from './AgentMascot.vue'
 
 // スマホ（2 ペイン・1 画面ずつ）の下 4 タブ: 受信箱・下書き・エージェント・その他。ハンバーガーのドロワーの代わり。
-// バッジは受信箱の未読数だけ（エージェントの確認待ちは、中身ができてから）。その他は 送信済み・アーカイブ・設定・アカウントを追加。
+// バッジは受信箱の未読数だけ（エージェントの確認待ちは、中身ができてから）。その他は 送信済み・アーカイブ・迷惑メール・設定・アカウントを追加。
 // 下書きは下書きの一覧（#366）。エージェントは中身ができるまでは「準備中」のパネルを開く。
 const inbox = useInboxStore()
 const layout = useLayoutStore()
@@ -22,7 +22,7 @@ const places = usePlaces()
 
 type Tab = 'inbox' | 'drafts' | 'agent' | 'more'
 
-/** 選ばれているタブ。エージェントのパネルが開いていればそれ、検索中は無し、そうでなければ見る場所（送信済み・アーカイブは「その他」の中）。 */
+/** 選ばれているタブ。エージェントのパネルが開いていればそれ、検索中は無し、そうでなければ見る場所（送信済み・アーカイブ・迷惑メールは「その他」の中）。 */
 const current = computed<Tab | undefined>(() => {
   if (ui.agentOpen) return 'agent'
   const v = places.current.value
@@ -39,12 +39,13 @@ function show(place: Place): void {
 const moreItems: MenuItem[] = [
   { key: 'sent', label: nav.places.sent },
   { key: 'archive', label: nav.places.archive },
+  { key: 'spam', label: nav.places.spam },
   { key: 'settings', label: common.sidebar.settings },
   { key: 'addAccount', label: common.sidebar.addAccount },
 ]
 
 function onMore(key: string): void {
-  if (key === 'sent' || key === 'archive') show(key)
+  if (key === 'sent' || key === 'archive' || key === 'spam') show(key)
   else if (key === 'settings') ui.openSettings()
   else if (key === 'addAccount') ui.openDialog('addAccount')
 }

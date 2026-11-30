@@ -6,6 +6,7 @@ export const nav = {
     drafts: '下書き',
     sent: '送信済み',
     archive: 'アーカイブ',
+    spam: '迷惑メール',
   },
   accounts: {
     heading: 'アカウント',

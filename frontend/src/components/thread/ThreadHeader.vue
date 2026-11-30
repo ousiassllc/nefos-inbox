@@ -1,14 +1,14 @@
 <script setup lang="ts">
+import { Archive, Label, MagicWand, Mail, MailOpen, ShieldAlert, ShieldCheck, Trash } from '@iconoir/vue'
 import { computed } from 'vue'
 import type { ThreadDetail } from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
-import { common, thread as msg } from '../../lib/messages'
+import { thread as msg } from '../../lib/messages'
 import { SHORTCUT_KEYS } from '../../lib/shortcuts'
 import { useThreadStore } from '../../stores/thread'
 import AccountChip from '../account/AccountChip.vue'
 import BackToListButton from '../shell/BackToListButton.vue'
-import BaseButton from '../ui/BaseButton.vue'
+import BaseIconButton from '../ui/BaseIconButton.vue'
 import BaseMenu from '../ui/BaseMenu.vue'
-import BaseTooltip from '../ui/BaseTooltip.vue'
 
 const props = defineProps<{
   detail: ThreadDetail
@@ -43,34 +43,42 @@ const subject = computed(() => props.detail.subject || msg.noSubject)
     <div class="title-row">
       <BackToListButton />
       <h2 class="subject" data-testid="thread-subject">{{ subject }}</h2>
-      <div class="actions">
-        <BaseTooltip :text="common.shortcutHint(msg.archive, SHORTCUT_KEYS.archive)">
-          <BaseButton size="sm" data-testid="act-archive" @click="store.archive()">{{ msg.archive }}</BaseButton>
-        </BaseTooltip>
-        <BaseTooltip :text="common.shortcutHint(msg.trash, SHORTCUT_KEYS.trash)">
-          <BaseButton size="sm" data-testid="act-trash" @click="store.trash()">{{ msg.trash }}</BaseButton>
-        </BaseTooltip>
-        <BaseTooltip :text="summarizeHint ?? msg.aiSummarize">
-          <BaseButton size="sm" :disabled="summarizeDisabled" data-testid="act-ai-summarize" @click="emit('summarize')">
-            {{ msg.aiSummarize }}
-          </BaseButton>
-        </BaseTooltip>
+      <!-- 操作は一括操作バー（ListToolbar）と同じアイコン＋ツールチップ。文字ラベルだと幅によって 2〜3 段に折り返すため。
+           おもな操作（アーカイブか「迷惑メールではない」・ゴミ箱・報告）、その右に補助（AI 要約・ラベル・既読/未読） -->
+      <div class="actions" role="toolbar" :aria-label="msg.actions">
+        <!-- 迷惑メールのスレッドは INBOX が無いのでアーカイブは意味がない。代わりに「迷惑メールではない」（受信箱へ戻す）を出す -->
+        <BaseIconButton v-if="detail.inSpam" :label="msg.notSpam" variant="primary" data-testid="act-not-spam" @click="store.notSpam()">
+          <ShieldCheck class="icon" aria-hidden="true" />
+        </BaseIconButton>
+        <BaseIconButton v-else :label="msg.archive" :shortcut="SHORTCUT_KEYS.archive" data-testid="act-archive" @click="store.archive()">
+          <Archive class="icon" aria-hidden="true" />
+        </BaseIconButton>
+        <BaseIconButton :label="msg.trash" :shortcut="SHORTCUT_KEYS.trash" data-testid="act-trash" @click="store.trash()">
+          <Trash class="icon" aria-hidden="true" />
+        </BaseIconButton>
+        <BaseIconButton v-if="!detail.inSpam" :label="msg.reportSpam" data-testid="act-report-spam" @click="store.reportSpam()">
+          <ShieldAlert class="icon" aria-hidden="true" />
+        </BaseIconButton>
+        <span class="sep" aria-hidden="true" />
+        <BaseIconButton :label="msg.aiSummarize" :tooltip="summarizeHint" :disabled="summarizeDisabled" data-testid="act-ai-summarize" @click="emit('summarize')">
+          <MagicWand class="icon" aria-hidden="true" />
+        </BaseIconButton>
         <BaseMenu :items="labelItems" @select="onLabel" @open="onLabelsOpen">
           <template #trigger>
-            <BaseButton size="sm" data-testid="act-label">{{ msg.label }}</BaseButton>
+            <BaseIconButton :label="msg.label" data-testid="act-label">
+              <Label class="icon" aria-hidden="true" />
+            </BaseIconButton>
           </template>
         </BaseMenu>
-        <BaseTooltip
-          :text="
-            store.unread
-              ? common.shortcutHint(msg.markRead, SHORTCUT_KEYS.markRead)
-              : common.shortcutHint(msg.markUnread, SHORTCUT_KEYS.markUnread)
-          "
+        <BaseIconButton
+          :label="store.unread ? msg.markRead : msg.markUnread"
+          :shortcut="store.unread ? SHORTCUT_KEYS.markRead : SHORTCUT_KEYS.markUnread"
+          data-testid="act-toggle-read"
+          @click="store.toggleRead()"
         >
-          <BaseButton size="sm" data-testid="act-toggle-read" @click="store.toggleRead()">
-            {{ store.unread ? msg.markRead : msg.markUnread }}
-          </BaseButton>
-        </BaseTooltip>
+          <MailOpen v-if="store.unread" class="icon" aria-hidden="true" />
+          <Mail v-else class="icon" aria-hidden="true" />
+        </BaseIconButton>
       </div>
     </div>
     <div class="meta-row">
@@ -93,12 +101,15 @@ const subject = computed(() => props.detail.subject || msg.noSubject)
 
 .title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--s-3);
 }
 
 .subject {
+  flex: 1 1 10rem;
+  min-width: min(10rem, 100%);
   margin: 0;
   font-weight: 600;
   font-size: var(--font-size-lg);
@@ -107,12 +118,20 @@ const subject = computed(() => props.detail.subject || msg.noSubject)
   color: var(--ink);
 }
 
+/* 操作は 1 段のまま折り返さない。件名と並べて収まらない幅では、操作の列ごと件名の下へ回る */
 .actions {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--s-2);
   flex: none;
+  align-items: center;
+  gap: var(--s-1);
+  margin-left: auto;
+}
+
+.sep {
+  width: 1px;
+  height: var(--icon-md);
+  margin: 0 var(--s-1);
+  background: var(--border);
 }
 
 .meta-row {

@@ -11,9 +11,11 @@ type InboxQuery struct {
 	Cursor     string   `json:"cursor,omitempty"`
 }
 
-// SearchQuery は Gmail 検索クエリ（そのまま渡す）。
+// SearchQuery は Gmail 検索クエリ（そのまま渡す）。InSpam が true のときは迷惑メール（SPAM ラベル）のスレッドだけを引く
+// （迷惑メールを見る場所用。Q は絞り込みの条件で、空でもよい）。
 type SearchQuery struct {
 	Q          string   `json:"q"`
+	InSpam     bool     `json:"inSpam,omitempty"`
 	AccountIDs []string `json:"accountIds"`
 	Limit      int      `json:"limit"`
 	Cursor     string   `json:"cursor,omitempty"`

@@ -1,5 +1,6 @@
 import { computed } from 'vue'
 import type { InboxView } from '../lib/inboxViews'
+import { common, nav } from '../lib/messages'
 import { useDraftsStore } from '../stores/drafts'
 import { useInboxStore } from '../stores/inbox'
 
@@ -17,6 +18,14 @@ export function usePlaces() {
     return inbox.mode === 'search' ? undefined : inbox.view
   })
 
+  /** スマホの一覧の上部バーの題。送信済み・アーカイブ・迷惑メールは場所の名前、受信箱・下書き・検索中はアプリ名。 */
+  const title = computed(() => {
+    const place = current.value
+    return place === 'sent' || place === 'archive' || place === 'spam'
+      ? nav.places[place]
+      : common.appName
+  })
+
   function show(place: Place): void {
     if (place === 'drafts') {
       drafts.show()
@@ -26,5 +35,5 @@ export function usePlaces() {
     void inbox.setView(place)
   }
 
-  return { current, show }
+  return { current, title, show }
 }

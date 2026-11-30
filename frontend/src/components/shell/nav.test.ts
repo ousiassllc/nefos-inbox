@@ -1,7 +1,14 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { flushPromises, mount } from '@vue/test-utils'
 import * as realCompose from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/composeservice'
-import { callsOf, installMocks, resetKit, responses, restoreMocks } from '../../../test/inboxKit'
+import {
+  callsOf,
+  installMocks,
+  resetKit,
+  responses,
+  restoreMocks,
+  until,
+} from '../../../test/inboxKit'
 
 installMocks()
 // 下書きの一覧（#366）を開く入口を試すため、ListDrafts だけ差し替える（ほかは本物）。
@@ -47,7 +54,7 @@ async function ready() {
 }
 
 describe('サイドバーの見る場所', () => {
-  test('受信箱・下書き・送信済み・アーカイブの順で、未読数は受信箱だけに付き、押すと見る場所が変わる', async () => {
+  test('受信箱・下書き・送信済み・アーカイブ・迷惑メールの順で、未読数は受信箱だけに付き、押すと見る場所が変わる', async () => {
     const { inbox } = await ready()
     const w = mount(SidebarPlaces)
     expect(w.findAll('button.place').map((b) => b.text().replace(/\d+$/, ''))).toEqual([
@@ -55,6 +62,7 @@ describe('サイドバーの見る場所', () => {
       '下書き',
       '送信済み',
       'アーカイブ',
+      '迷惑メール',
     ])
     expect(w.findAll('.badge').map((b) => b.text())).toEqual(['7'])
     expect(w.get('[data-testid=nav-inbox]').attributes('aria-current')).toBe('page')
@@ -64,6 +72,13 @@ describe('サイドバーの見る場所', () => {
     expect(inbox.view).toBe('sent')
     expect(w.get('[data-testid=nav-sent]').attributes('aria-current')).toBe('page')
     expect(w.get('[data-testid=nav-inbox]').attributes('aria-current')).toBeUndefined()
+
+    await w.get('[data-testid=nav-spam]').trigger('click')
+    await flushPromises()
+    expect(inbox.view).toBe('spam')
+    expect(w.get('[data-testid=nav-spam]').attributes('aria-current')).toBe('page')
+    const last = callsOf('Search').at(-1)?.args[0] as { inSpam: boolean } | undefined
+    expect(last?.inSpam).toBe(true)
   })
 
   test('「下書き」は準備中ではなく下書きの一覧を開く。ほかの場所を押すと一覧を閉じてその場所へ移る（#366）', async () => {
@@ -124,6 +139,28 @@ describe('スマホの下 4 タブ', () => {
     expect(useDraftsStore().active).toBe(false)
     expect(inbox.view).toBe('inbox')
     expect(w.get('[data-testid=tab-inbox]').attributes('aria-current')).toBe('page')
+  })
+})
+
+describe('スマホの「その他」', () => {
+  test('送信済み・アーカイブ・迷惑メール・設定・アカウントを追加が並び、迷惑メールを押すと迷惑メールの一覧を開く', async () => {
+    document.body.innerHTML = ''
+    const { inbox } = await ready()
+    const w = mount(BottomTabs, { attachTo: document.body })
+    await w.get('[data-testid=tab-more]').trigger('click', { button: 0, ctrlKey: false })
+    await until(() => document.querySelector('[role="menuitem"]') !== null)
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    expect(items.map((i) => i.textContent?.trim())).toEqual([
+      '送信済み',
+      'アーカイブ',
+      '迷惑メール',
+      '設定',
+      'アカウントを追加',
+    ])
+    items[2]?.click()
+    await until(() => inbox.view === 'spam')
+    expect(w.get('[data-testid=tab-more]').attributes('aria-current')).toBe('page')
+    w.unmount()
   })
 })
 

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'b
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { keyOf } from '../../src/lib/inboxItems'
-import { callsOf, installMocks, ref, resetKit, restoreMocks, until } from '../inboxKit'
+import { callsOf, installMocks, ref, resetKit, restoreMocks, thread, until } from '../inboxKit'
 
 const key = (a: string, t: string) => keyOf(ref(a, t))
 
@@ -13,6 +13,7 @@ const { useShortcuts } = await import('../../src/composables/useShortcuts')
 const { useInboxStore } = await import('../../src/stores/inbox')
 const { useComposeStore } = await import('../../src/stores/compose')
 const { useUiStore } = await import('../../src/stores/ui')
+const { useThreadStore } = await import('../../src/stores/thread')
 
 // 失敗したテストのリスナーが後続へ残らないよう、テストごとに必ず外す
 const mounted: VueWrapper[] = []
@@ -53,6 +54,57 @@ function press(
   target.dispatchEvent(ev)
   return ev
 }
+
+describe('迷惑メール', () => {
+  test('迷惑メールの一覧では e（アーカイブ）を受け付けない', async () => {
+    const { inbox } = await setup()
+    await inbox.setView('spam')
+    inbox.items = [thread('a1', 'sp1', 100, true)]
+    press('j')
+    press('e')
+    await Promise.resolve()
+    expect(callsOf('Archive')).toHaveLength(0)
+  })
+
+  test('迷惑メールのスレッドを開いているときは、返信・全員に返信・転送を開かない', async () => {
+    const { inbox, open } = await setup()
+    inbox.select(ref('a1', 't1'))
+    useThreadStore().current = {
+      account: { id: 'a1' },
+      threadId: 't1',
+      subject: '',
+      messages: [],
+      labels: [],
+      inSpam: true,
+    } as never
+    press('r')
+    press('a')
+    press('f')
+    press('e')
+    await Promise.resolve()
+    expect(open).not.toHaveBeenCalled()
+    expect(callsOf('Archive')).toHaveLength(0)
+  })
+
+  test('迷惑メールの一覧から開いたスレッドは、詳細の読み込み前でも返信・転送を開かない', async () => {
+    const { inbox, open } = await setup()
+    await inbox.setView('spam')
+    inbox.items = [thread('a1', 'sp1', 100, true)]
+    inbox.select(ref('a1', 'sp1'))
+    expect(useThreadStore().current).toBeUndefined()
+    press('r')
+    press('a')
+    press('f')
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  test('迷惑メールでないスレッドを開いているときは返信できる', async () => {
+    const { inbox, open } = await setup()
+    inbox.select(ref('a1', 't1'))
+    press('r')
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('移動（j / k / o / Enter）', () => {
   test('スレッドを開いていないときは、カーソルだけ動いて開かない', async () => {

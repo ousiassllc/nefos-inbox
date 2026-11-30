@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, Label, Mail, MailOpen, Refresh, Trash } from '@iconoir/vue'
+import { Archive, Label, Mail, MailOpen, Refresh, ShieldAlert, ShieldCheck, Trash } from '@iconoir/vue'
 import { computed } from 'vue'
 import { common } from '../../lib/messages'
 import { SHORTCUT_KEYS } from '../../lib/shortcuts'
@@ -23,6 +23,8 @@ const props = defineProps<{
   /** checked = 対象のスレッドすべてに付いているラベル */
   labels: { id: string; name: string; checked: boolean }[]
   labelsLoading: boolean
+  /** 迷惑メールの一覧を見ている（アーカイブと「迷惑メールとして報告」の代わりに「迷惑メールではない」を出す） */
+  spam?: boolean
   /** 一括操作のボタン（選択中のスレッドが無い画面）を出さない。1 画面ずつのレイアウトの一覧 */
   compact?: boolean
 }>()
@@ -31,6 +33,8 @@ const emit = defineEmits<{
   refresh: []
   archive: []
   trash: []
+  reportSpam: []
+  notSpam: []
   toggleRead: [read: boolean]
   label: [labelId: string]
   openLabels: []
@@ -69,8 +73,14 @@ function onLabelSelect(key: string): void {
       <BaseIconButton :label="common.toolbar.markUnread" :shortcut="SHORTCUT_KEYS.markUnread" @click="emit('toggleRead', false)">
         <Mail class="icon" aria-hidden="true" />
       </BaseIconButton>
-      <BaseIconButton :label="common.toolbar.archive" :shortcut="SHORTCUT_KEYS.archive" @click="emit('archive')">
+      <BaseIconButton v-if="spam" :label="common.toolbar.notSpam" data-testid="bulk-not-spam" @click="emit('notSpam')">
+        <ShieldCheck class="icon" aria-hidden="true" />
+      </BaseIconButton>
+      <BaseIconButton v-else :label="common.toolbar.archive" :shortcut="SHORTCUT_KEYS.archive" @click="emit('archive')">
         <Archive class="icon" aria-hidden="true" />
+      </BaseIconButton>
+      <BaseIconButton v-if="!spam" :label="common.toolbar.reportSpam" data-testid="bulk-report-spam" @click="emit('reportSpam')">
+        <ShieldAlert class="icon" aria-hidden="true" />
       </BaseIconButton>
       <BaseIconButton :label="common.toolbar.trash" :shortcut="SHORTCUT_KEYS.trash" @click="emit('trash')">
         <Trash class="icon" aria-hidden="true" />

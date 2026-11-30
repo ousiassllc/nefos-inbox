@@ -53,6 +53,8 @@ export function installMocks(): void {
     Trash: binding('Trash'),
     Unarchive: binding('Unarchive'),
     Untrash: binding('Untrash'),
+    ReportSpam: binding('ReportSpam'),
+    NotSpam: binding('NotSpam'),
     ListLabels: binding('ListLabels'),
     ModifyLabels: binding('ModifyLabels'),
   }))
@@ -114,6 +116,7 @@ export function detail(unread: boolean, extra: Partial<ThreadDetail> = {}): Thre
       },
     ],
     labels: null,
+    inSpam: false,
     ...extra,
   }
 }
