@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -145,6 +146,48 @@ func TestListInboxAttachesUserLabels(t *testing.T) {
 	one, err := s.GetThread(ctx, a.ID, "t")
 	require.NoError(t, err)
 	assert.Equal(t, rows[1], one)
+}
+
+// 1 回のラベル取得に載せる件数（400）を超えるページでも、スレッドごとのラベルが取り違えられない。
+func TestListInboxAttachesUserLabelsAcrossChunks(t *testing.T) {
+	s, clk := newTestStore(t)
+	ctx := context.Background()
+	a := seedAccount(t, s, "a@example.com")
+	require.NoError(t, s.ReplaceLabels(ctx, a.ID, []store.Label{
+		{ID: "INBOX", Name: "INBOX", Type: "system"},
+		{ID: "Label_1", Name: "one", Type: "user"},
+		{ID: "Label_2", Name: "two", Type: "user"},
+	}))
+	const n = 450
+	at := clk.Now()
+	for i := range n {
+		id := fmt.Sprintf("t%03d", i)
+		lbl := "Label_1"
+		if i%2 == 1 {
+			lbl = "Label_2"
+		}
+		if i%3 == 0 {
+			apply(t, s, snap(a.ID, id, at.Add(time.Duration(n-i)*time.Minute), "INBOX"))
+			continue
+		}
+		apply(t, s, snap(a.ID, id, at.Add(time.Duration(n-i)*time.Minute), "INBOX", lbl))
+	}
+
+	rows, err := s.ListInbox(ctx, store.InboxFilter{Limit: n})
+	require.NoError(t, err)
+	require.Len(t, rows, n)
+	for i, r := range rows {
+		assert.Equal(t, fmt.Sprintf("t%03d", i), r.ThreadID)
+		switch {
+		case i%3 == 0:
+			assert.Empty(t, r.Labels, r.ThreadID)
+			assert.NotNil(t, r.Labels, r.ThreadID)
+		case i%2 == 1:
+			assert.Equal(t, []store.Label{{ID: "Label_2", Name: "two", Type: "user"}}, r.Labels, r.ThreadID)
+		default:
+			assert.Equal(t, []store.Label{{ID: "Label_1", Name: "one", Type: "user"}}, r.Labels, r.ThreadID)
+		}
+	}
 }
 
 func TestUnreadCounts(t *testing.T) {

@@ -85,10 +85,79 @@ func (s *sqlStore) ListInbox(ctx context.Context, f InboxFilter) ([]ThreadRow, e
 	if err := rows.Close(); err != nil {
 		return nil, fmt.Errorf("store: list inbox: %w", err)
 	}
-	for i := range out {
-		if out[i].Labels, err = s.threadLabels(ctx, out[i].AccountID, out[i].ThreadID); err != nil {
-			return nil, err
+	if err := s.attachLabels(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// labelLookupChunk は 1 回のラベル取得クエリに載せるスレッド数の上限。
+// 1 スレッドで 2 個のプレースホルダを使うため、SQLite の旧既定上限（999）に収まる値にしている。
+const labelLookupChunk = 400
+
+type threadKey struct{ accountID, threadID string }
+
+// attachLabels は rows の各スレッドにユーザーラベルを設定する。
+// 行ごとに threadLabels を呼ぶ代わりに、labelLookupChunk 件ずつまとめて取得する。
+// 各スレッドのラベルの並びと重複排除は threadLabels（ListThreadUserLabels）と同じ。
+func (s *sqlStore) attachLabels(ctx context.Context, rows []ThreadRow) error {
+	for i := range rows {
+		rows[i].Labels = []Label{}
+	}
+	for start := 0; start < len(rows); start += labelLookupChunk {
+		chunk := rows[start:min(start+labelLookupChunk, len(rows))]
+		byThread, err := s.labelsByThread(ctx, chunk)
+		if err != nil {
+			return err
 		}
+		for i := range chunk {
+			if ls, ok := byThread[threadKey{chunk[i].AccountID, chunk[i].ThreadID}]; ok {
+				chunk[i].Labels = ls
+			}
+		}
+	}
+	return nil
+}
+
+// labelsByThread は rows のスレッドごとのユーザーラベルを 1 クエリで返す。ラベルの無いスレッドは含まない。
+func (s *sqlStore) labelsByThread(ctx context.Context, rows []ThreadRow) (map[threadKey][]Label, error) {
+	var b strings.Builder
+	b.WriteString(`SELECT DISTINCT m.account_id, m.thread_id, l.id, l.name, l.type, l.color_bg, l.color_fg
+FROM messages m
+JOIN message_labels ml ON ml.account_id = m.account_id AND ml.message_id = m.id
+JOIN labels l ON l.account_id = ml.account_id AND l.id = ml.label_id
+WHERE l.type = 'user' AND (m.account_id, m.thread_id) IN (VALUES `)
+	args := make([]any, 0, len(rows)*2)
+	for i, r := range rows {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString("(?, ?)")
+		args = append(args, r.AccountID, r.ThreadID)
+	}
+	b.WriteString(`)
+ORDER BY m.account_id, m.thread_id, l.name, l.id`)
+
+	res, err := s.db.QueryContext(ctx, b.String(), args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: thread labels: %w", err)
+	}
+	defer func() { _ = res.Close() }()
+	out := map[threadKey][]Label{}
+	for res.Next() {
+		var (
+			k           threadKey
+			l           Label
+			colorBg, fg sql.NullString
+		)
+		if err := res.Scan(&k.accountID, &k.threadID, &l.ID, &l.Name, &l.Type, &colorBg, &fg); err != nil {
+			return nil, fmt.Errorf("store: thread labels: %w", err)
+		}
+		l.ColorBg, l.ColorFg = colorBg.String, fg.String
+		out[k] = append(out[k], l)
+	}
+	if err := res.Err(); err != nil {
+		return nil, fmt.Errorf("store: thread labels: %w", err)
 	}
 	return out, nil
 }
