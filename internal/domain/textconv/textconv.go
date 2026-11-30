@@ -3,6 +3,7 @@ package textconv
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
@@ -131,4 +132,15 @@ func collapseLines(s string) string {
 		out = append(out, l)
 	}
 	return strings.TrimSpace(strings.Join(out, "\n"))
+}
+
+// StripFormatChars は Unicode の書式文字（Cf。双方向制御 U+202A〜U+202E・U+2066〜U+2069、ゼロ幅文字など）を除く。
+// 外部入力のファイル名などで、表示上の並びを偽装されないための処理。
+func StripFormatChars(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
 }
