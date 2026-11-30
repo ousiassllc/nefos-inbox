@@ -3,7 +3,6 @@ package textconv
 
 import (
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
@@ -134,13 +133,24 @@ func collapseLines(s string) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-// StripFormatChars は Unicode の書式文字（Cf。双方向制御 U+202A〜U+202E・U+2066〜U+2069、ゼロ幅文字など）を除く。
+// StripBidiControls は双方向制御文字（U+061C・U+200E・U+200F・U+202A〜U+202E・U+2066〜U+2069）を除く。
 // 外部入力のファイル名などで、表示上の並びを偽装されないための処理。
-func StripFormatChars(s string) string {
+// ZWJ・ZWNJ・タグ文字・ゼロ幅スペースなど、並びを変えず文字の正しい表示に要る書式文字は残す。
+func StripBidiControls(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) {
+		if isBidiControl(r) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+func isBidiControl(r rune) bool {
+	switch {
+	case r == 0x061C, r == 0x200E, r == 0x200F:
+		return true
+	case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+		return true
+	}
+	return false
 }

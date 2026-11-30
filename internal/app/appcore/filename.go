@@ -21,7 +21,7 @@ const (
 	maxExtBytes = 32
 )
 
-// SanitizeFilename は書式文字（双方向制御など。拡張子の偽装に使われる）を除き、
+// SanitizeFilename は双方向制御文字（拡張子の偽装に使われる）を除き、
 // OS の禁止文字（< > : " / \ | ? * と制御文字）を _ に置き換え、
 // 末尾の空白・ドット、予約名、空文字を安全な名前にする。長さは 255 バイト以内で、拡張子は保つ（本体側を切る）。
 func SanitizeFilename(name string) string {
@@ -30,7 +30,7 @@ func SanitizeFilename(name string) string {
 			return '_'
 		}
 		return r
-	}, textconv.StripFormatChars(name))
+	}, textconv.StripBidiControls(name))
 	name = strings.ToValidUTF8(strings.TrimRight(strings.TrimSpace(name), ". "), "_")
 	if name == "" {
 		return "attachment"

@@ -128,7 +128,7 @@ func TestDecodeTextISO2022JPWithoutNonASCIIStillConverts(t *testing.T) {
 	assert.Empty(t, DecodeText(nil, "iso-2022-jp"))
 }
 
-func TestWalkStripsFormatCharsFromFilename(t *testing.T) {
+func TestWalkStripsBidiControlsFromFilename(t *testing.T) {
 	root := &gmailapi.MessagePart{MimeType: "multipart/mixed", Parts: []*gmailapi.MessagePart{
 		{MimeType: "application/octet-stream", Filename: "invoice\u202Efdp.exe", Body: &gmailapi.MessagePartBody{AttachmentId: "a1", Size: 3}},
 		{MimeType: "application/pdf", Filename: "請求書.pdf", Body: &gmailapi.MessagePartBody{AttachmentId: "a2", Size: 3}},
@@ -139,17 +139,23 @@ func TestWalkStripsFormatCharsFromFilename(t *testing.T) {
 	assert.Equal(t, "請求書.pdf", p.Attachments[1].Filename)
 }
 
-func TestParseAddressListStripsFormatCharsFromName(t *testing.T) {
+func TestParseAddressListStripsBidiControlsFromName(t *testing.T) {
 	got := ParseAddressList("=?UTF-8?B?4oCuZXZpbA==?= <a@example.com>, \"\u202e\" <b@example.com>, =?UTF-8?B?5bGx55Sw8J+Yig==?= <c@example.com>")
 	require.Len(t, got, 3)
 	assert.Equal(t, "evil", got[0].Name)
 	assert.Empty(t, got[1].Name)
 	assert.Equal(t, "山田😊", got[2].Name, "日本語・絵文字は残る")
+	zwj := ParseAddressList("\"👨\u200d👩\u200d👧 家族\" <d@example.com>")
+	require.Len(t, zwj, 1)
+	assert.Equal(t, "👨\u200d👩\u200d👧 家族", zwj[0].Name, "ZWJ 連結は残る")
 	assert.Equal(t, "a@example.com", got[0].Email)
 }
 
-func TestDecodeHeaderStripsFormatChars(t *testing.T) {
+func TestDecodeHeaderStripsBidiControls(t *testing.T) {
 	assert.Equal(t, "exe.txt", DecodeHeader(mime.BEncoding.Encode("UTF-8", "\u202eexe.txt")))
-	assert.Equal(t, "ab", DecodeHeader("a\u200bb"), "エンコード語でない値も除く")
+	assert.Equal(t, "ab", DecodeHeader("a\u202eb"), "エンコード語でない値も除く")
+	assert.Equal(t, "👨\u200d👩\u200d👧", DecodeHeader(mime.BEncoding.Encode("UTF-8", "👨\u200d👩\u200d👧")), "ZWJ 連結は残る")
+	assert.Equal(t, "می\u200cخواهم", DecodeHeader("می\u200cخواهم"), "ZWNJ は残る")
+	assert.Equal(t, "🏴\U000e0067\U000e0062\U000e007f", DecodeHeader("🏴\U000e0067\U000e0062\U000e007f"), "タグ文字は残る")
 	assert.Equal(t, "件名😊", DecodeHeader(mime.QEncoding.Encode("UTF-8", "件名😊")))
 }

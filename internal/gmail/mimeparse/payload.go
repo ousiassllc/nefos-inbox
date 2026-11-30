@@ -80,7 +80,7 @@ func walk(p *gmailapi.MessagePart, out *Parts) {
 		}
 		return
 	}
-	info := model.AttachmentInfo{ID: attID, Filename: textconv.StripFormatChars(p.Filename), MimeType: p.MimeType, Size: size}
+	info := model.AttachmentInfo{ID: attID, Filename: textconv.StripBidiControls(p.Filename), MimeType: p.MimeType, Size: size}
 	if cid := contentID(p.Headers); cid != "" && strings.HasPrefix(mt, "image/") {
 		out.Inlines = append(out.Inlines, InlineRef{
 			CID: cid, MimeType: p.MimeType, Data: data, AttID: attID, Size: size,
