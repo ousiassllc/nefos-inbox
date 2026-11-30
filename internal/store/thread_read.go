@@ -119,14 +119,12 @@ func (s *sqlStore) attachLabels(ctx context.Context, rows []ThreadRow) error {
 	return nil
 }
 
-// labelsByThread は rows のスレッドごとのユーザーラベルを 1 クエリで返す。ラベルの無いスレッドは含まない。
-func (s *sqlStore) labelsByThread(ctx context.Context, rows []ThreadRow) (map[threadKey][]Label, error) {
+// labelsQuery は rows のスレッドごとのユーザーラベルを取る SQL と引数を組み立てる（プレースホルダは 2 × len(rows) 個）。
+// 対象スレッドの組 k から結合を始める。CROSS JOIN は SQLite の結合順を固定する書き方で、
+// messages の idx_messages_thread から引くため、message_labels 全体を走査しない。
+func labelsQuery(rows []ThreadRow) (string, []any) {
 	var b strings.Builder
-	b.WriteString(`SELECT DISTINCT m.account_id, m.thread_id, l.id, l.name, l.type, l.color_bg, l.color_fg
-FROM messages m
-JOIN message_labels ml ON ml.account_id = m.account_id AND ml.message_id = m.id
-JOIN labels l ON l.account_id = ml.account_id AND l.id = ml.label_id
-WHERE l.type = 'user' AND (m.account_id, m.thread_id) IN (VALUES `)
+	b.WriteString("WITH k(a, t) AS (VALUES ")
 	args := make([]any, 0, len(rows)*2)
 	for i, r := range rows {
 		if i > 0 {
@@ -136,9 +134,20 @@ WHERE l.type = 'user' AND (m.account_id, m.thread_id) IN (VALUES `)
 		args = append(args, r.AccountID, r.ThreadID)
 	}
 	b.WriteString(`)
+SELECT DISTINCT m.account_id, m.thread_id, l.id, l.name, l.type, l.color_bg, l.color_fg
+FROM k
+CROSS JOIN messages m ON m.account_id = k.a AND m.thread_id = k.t
+CROSS JOIN message_labels ml ON ml.account_id = m.account_id AND ml.message_id = m.id
+CROSS JOIN labels l ON l.account_id = ml.account_id AND l.id = ml.label_id
+WHERE l.type = 'user'
 ORDER BY m.account_id, m.thread_id, l.name, l.id`)
+	return b.String(), args
+}
 
-	res, err := s.db.QueryContext(ctx, b.String(), args...)
+// labelsByThread は rows のスレッドごとのユーザーラベルを 1 クエリで返す。ラベルの無いスレッドは含まない。
+func (s *sqlStore) labelsByThread(ctx context.Context, rows []ThreadRow) (map[threadKey][]Label, error) {
+	query, args := labelsQuery(rows)
+	res, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: thread labels: %w", err)
 	}
