@@ -62,10 +62,8 @@ import androidx.webkit.WebViewAssetLoader;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -120,6 +118,11 @@ public class MainActivity extends AppCompatActivity {
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
 
+    // 添付に選んだファイルのコピー先（cache の下）。Go は添付のパスだけを保持し、送信・下書き保存のたびに読む。
+    private static final String PICKER_DIR = "wails-picker";
+    // プロセスの起動後に掃除済みか。Activity の再生成（Go は動き続けて添付のパスを持つ）では掃除しない。
+    private static boolean pickerCacheCleared;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -141,6 +144,13 @@ public class MainActivity extends AppCompatActivity {
         // 再生成（savedInstanceState あり）では、すでに開いた要求を繰り返さない。
         if (savedInstanceState == null) {
             OpenRequest.set(OpenRequest.fromIntent(getIntent()));
+        }
+
+        // 前回までのプロセスで選んだ添付のコピーを消す（作成セッションはメモリ上だけで、下書きの添付は Gmail から取り直すので、
+        // 起動直後（Go の起動前）は誰も参照していない。#511）。
+        if (!pickerCacheCleared) {
+            pickerCacheCleared = true;
+            PickerCache.clear(new File(getCacheDir(), PICKER_DIR));
         }
 
         // Initialize the native Go library
@@ -549,7 +559,7 @@ public class MainActivity extends AppCompatActivity {
         // return a content URI in the result data; copy that into our cache.
         if ((file == null || !file.exists() || file.length() == 0)
                 && data != null && data.getData() != null) {
-            String copied = copyUriToCache(data.getData());
+            String copied = copyUriToCache(data.getData(), Long.MAX_VALUE); // カメラの動画は添付ではないので上限なし
             if (copied != null) file = new File(copied);
         }
         final File f = file;
@@ -809,7 +819,7 @@ public class MainActivity extends AppCompatActivity {
         // Copy the documents off the main thread, then notify Go
         new Thread(() -> {
             for (Uri uri : uris) {
-                String path = copyUriToCache(uri);
+                String path = copyUriToCache(uri, PickerCache.LIMIT_BYTES);
                 if (path != null) {
                     bridge.filePickerResult(callbackID, path);
                 }
@@ -837,36 +847,38 @@ public class MainActivity extends AppCompatActivity {
 
     /**
      * Copy a content URI into the app cache and return its filesystem path.
+     * limitBytes を超えるときはコピーせず（サイズ不明でコピー中に超えたときは打ち切って書きかけを消し）、
+     * 上限超過の印のファイルのパスを返す（Go が ATTACHMENT_TOO_LARGE で却下する。#511）。
      */
     @Nullable
-    private String copyUriToCache(Uri uri) {
+    private String copyUriToCache(Uri uri, long limitBytes) {
         String name = "document";
+        long size = -1;
         try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
                 if (idx >= 0 && cursor.getString(idx) != null) {
                     name = new File(cursor.getString(idx)).getName();
                 }
+                int sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                    size = cursor.getLong(sizeIdx);
+                }
             }
         } catch (Exception ignored) {
         }
 
         try {
-            File dir = new File(getCacheDir(), "wails-picker/" + System.nanoTime());
+            File dir = new File(getCacheDir(), PICKER_DIR + "/" + System.nanoTime());
             if (!dir.mkdirs()) {
                 return null;
             }
             File out = new File(dir, name);
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 OutputStream os = new FileOutputStream(out)) {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) {
                     return null;
                 }
-                byte[] buf = new byte[64 * 1024];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    os.write(buf, 0, n);
-                }
+                PickerCache.copyLimited(in, size, out, limitBytes);
             }
             return out.getAbsolutePath();
         } catch (Exception e) {
