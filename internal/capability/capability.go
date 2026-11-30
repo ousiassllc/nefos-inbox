@@ -1,7 +1,7 @@
 // Package capability は実行している OS で「アプリが提供する機能」を表す。
 // デスクトップ（Windows 版）は全機能、Android は MCP サーバー・トレイ・多重起動の防止・ウィンドウ状態の保存復元を提供しない
 // （Issue #89）。Android のアプリ内の更新は「新しい版のお知らせとダウンロードページのリンク」だけで、ダウンロードと入れ替えはしない
-// （APK は検証用で、署名が版ごとに変わり上書きインストールできない）。代わりに Android はタッチ操作中心の画面（Issue #87）を使う。
+// （Android の APK は Google Play で配布していない検証用で、アプリ内で APK を入れ替える仕組みを持たない。新しい版は Releases から入れる。NF-D05）。代わりに Android はタッチ操作中心の画面（Issue #87）を使う。
 //
 // 機能の有無は OS 名ではなくこの値で判断する（フロントへは PlatformService.GetCapabilities で渡す）。
 // 判定の中身は OS に依存しない純粋な関数・値で、現在の OS を決めるのは current_android.go／current_other.go だけ。
