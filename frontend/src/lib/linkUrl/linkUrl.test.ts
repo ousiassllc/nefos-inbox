@@ -31,4 +31,24 @@ describe('normalizeLinkUrl', () => {
     expect(normalizeLinkUrl('a.example:65535')).toBe('https://a.example:65535')
     expect(normalizeLinkUrl('127.0.0.1:8080/x')).toBe('https://127.0.0.1:8080/x')
   })
+
+  test('スキーム付きでもホスト空の http(s):// や宛先空の mailto: は拒否する', () => {
+    for (const u of [
+      'https://',
+      'http://',
+      'http://:80',
+      'https:///a',
+      'https://.',
+      'https://..',
+      'mailto:',
+      'mailto:?subject=x',
+      'mailto:@',
+    ])
+      expect(normalizeLinkUrl(u)).toBeUndefined()
+    expect(normalizeLinkUrl('http://a.example')).toBe('http://a.example')
+    expect(normalizeLinkUrl('https://a.example:8080/x?q=1#h')).toBe(
+      'https://a.example:8080/x?q=1#h',
+    )
+    expect(normalizeLinkUrl('mailto:a@b.example?subject=x')).toBe('mailto:a@b.example?subject=x')
+  })
 })
