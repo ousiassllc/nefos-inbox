@@ -29,3 +29,9 @@ func TestPreview(t *testing.T) {
 	assert.Equal(t, "a b\nc d", Preview("<p>a \t b<br>c　d</p>", 50), "行内の空白は 1 つに畳む")
 	assert.Equal(t, "あ\n\nい", Preview("<p>あ</p><p>　</p><p>　</p><p>い</p>", 50), "空白だけの行が続いても空行は 1 つ")
 }
+
+func TestStripFormatChars(t *testing.T) {
+	assert.Equal(t, "invoicefdp.exe", StripFormatChars("invoice\u202Efdp.exe"))
+	assert.Equal(t, "日本語.pdf", StripFormatChars("日本語.pdf"))
+	assert.Equal(t, "", StripFormatChars("\u2066\u2069"))
+}

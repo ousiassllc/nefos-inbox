@@ -127,3 +127,14 @@ func TestDecodeTextISO2022JPWithoutNonASCIIStillConverts(t *testing.T) {
 	assert.Equal(t, "ascii only", DecodeText([]byte("ascii only"), "iso-2022-jp"))
 	assert.Empty(t, DecodeText(nil, "iso-2022-jp"))
 }
+
+func TestWalkStripsFormatCharsFromFilename(t *testing.T) {
+	root := &gmailapi.MessagePart{MimeType: "multipart/mixed", Parts: []*gmailapi.MessagePart{
+		{MimeType: "application/octet-stream", Filename: "invoice\u202Efdp.exe", Body: &gmailapi.MessagePartBody{AttachmentId: "a1", Size: 3}},
+		{MimeType: "application/pdf", Filename: "請求書.pdf", Body: &gmailapi.MessagePartBody{AttachmentId: "a2", Size: 3}},
+	}}
+	p := Walk(root)
+	require.Len(t, p.Attachments, 2)
+	assert.Equal(t, "invoicefdp.exe", p.Attachments[0].Filename)
+	assert.Equal(t, "請求書.pdf", p.Attachments[1].Filename)
+}
