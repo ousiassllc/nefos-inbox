@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { guardPageZoom } from './pageZoomGuard'
 
 function wheel(target: EventTarget, init: WheelEventInit): WheelEvent {
@@ -10,16 +10,17 @@ function wheel(target: EventTarget, init: WheelEventInit): WheelEvent {
 }
 
 describe('guardPageZoom', () => {
+  let off: (() => void) | undefined
+  afterEach(() => off?.())
+
   test('Ctrl 付きのホイール（トラックパッドのピンチ）の既定の動作を止める', () => {
-    const off = guardPageZoom(document)
+    off = guardPageZoom(document)
     expect(wheel(document.body, { ctrlKey: true }).defaultPrevented).toBe(true)
-    off()
   })
 
   test('Ctrl なしのホイール（二本指スクロール・マウスホイール）は止めない', () => {
-    const off = guardPageZoom(document)
+    off = guardPageZoom(document)
     expect(wheel(document.body, {}).defaultPrevented).toBe(false)
-    off()
   })
 
   test('外したあとは止めない', () => {
