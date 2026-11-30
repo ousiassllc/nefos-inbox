@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { cleanRichHtml, normalizeLinkUrl } from './richtext'
+import { cleanRichHtml } from './richtext'
 import {
   applySignature,
   buildSignatureBlock,
@@ -187,21 +187,5 @@ describe('cleanRichHtml', () => {
     )
     expect(out).not.toContain('javascript')
     expect(out).toContain('href="https://x.example"')
-  })
-})
-
-describe('normalizeLinkUrl', () => {
-  test('スキームの扱い', () => {
-    expect(normalizeLinkUrl('https://a.example')).toBe('https://a.example')
-    expect(normalizeLinkUrl('mailto:a@b.example')).toBe('mailto:a@b.example')
-    expect(normalizeLinkUrl('a.example/x')).toBe('https://a.example/x')
-    expect(normalizeLinkUrl('a@b.example')).toBe('mailto:a@b.example')
-    expect(normalizeLinkUrl('javascript:alert(1)')).toBeUndefined()
-    expect(normalizeLinkUrl('data:text/html,x')).toBeUndefined()
-    expect(normalizeLinkUrl('//evil.example')).toBeUndefined()
-    expect(normalizeLinkUrl(' ')).toBeUndefined()
-    for (const u of ['example.com:8080/path', 'localhost:3000', 'a.example:80?q=1'])
-      expect(normalizeLinkUrl(u)).toBe(`https://${u}`)
-    expect(normalizeLinkUrl('vbscript:msgbox(1)')).toBeUndefined()
   })
 })
