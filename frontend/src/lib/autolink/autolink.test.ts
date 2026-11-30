@@ -80,6 +80,32 @@ describe('findLinks', () => {
   })
 })
 
+describe('findLinks の計算量（#513）', () => {
+  // 現行の 2 乗実装では 200,000 文字で数分かかる。余裕を持たせた緩い上限で線形時間を確かめる。
+  const LIMIT_MS = 2000
+  test.each([')', ']', '}'])(
+    'URL の直後に %s が大量に続いても線形時間で、末尾の閉じかっこを落とす',
+    (c) => {
+      const text = `https://a.example/${c.repeat(200_000)}`
+      const t0 = performance.now()
+      const links = findLinks(text)
+      expect(performance.now() - t0).toBeLessThan(LIMIT_MS)
+      expect(links.map((l) => text.slice(l.start, l.end))).toEqual(['https://a.example/'])
+    },
+  )
+
+  test('開きかっこと対の閉じかっこは残し、余った閉じかっこだけを落とす', () => {
+    const n = 100_000
+    const text = `https://a.example/${'('.repeat(n)}${')'.repeat(n + n)}`
+    const t0 = performance.now()
+    const links = findLinks(text)
+    expect(performance.now() - t0).toBeLessThan(LIMIT_MS)
+    expect(links.map((l) => text.slice(l.start, l.end))).toEqual([
+      `https://a.example/${'('.repeat(n)}${')'.repeat(n)}`,
+    ])
+  })
+})
+
 describe('autolinkDom / sanitizeEmailHtml({ autolink })', () => {
   function body(html: string): Element {
     const doc = document.implementation.createHTMLDocument('')
