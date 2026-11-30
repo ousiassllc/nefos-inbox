@@ -138,3 +138,18 @@ func TestWalkStripsFormatCharsFromFilename(t *testing.T) {
 	assert.Equal(t, "invoicefdp.exe", p.Attachments[0].Filename)
 	assert.Equal(t, "請求書.pdf", p.Attachments[1].Filename)
 }
+
+func TestParseAddressListStripsFormatCharsFromName(t *testing.T) {
+	got := ParseAddressList("=?UTF-8?B?4oCuZXZpbA==?= <a@example.com>, \"\u202e\" <b@example.com>, =?UTF-8?B?5bGx55Sw8J+Yig==?= <c@example.com>")
+	require.Len(t, got, 3)
+	assert.Equal(t, "evil", got[0].Name)
+	assert.Empty(t, got[1].Name)
+	assert.Equal(t, "山田😊", got[2].Name, "日本語・絵文字は残る")
+	assert.Equal(t, "a@example.com", got[0].Email)
+}
+
+func TestDecodeHeaderStripsFormatChars(t *testing.T) {
+	assert.Equal(t, "exe.txt", DecodeHeader(mime.BEncoding.Encode("UTF-8", "\u202eexe.txt")))
+	assert.Equal(t, "ab", DecodeHeader("a\u200bb"), "エンコード語でない値も除く")
+	assert.Equal(t, "件名😊", DecodeHeader(mime.QEncoding.Encode("UTF-8", "件名😊")))
+}
