@@ -31,3 +31,12 @@ describe('見出しの font-weight', () => {
     expect(rule?.[1]).toMatch(/font-weight:\s*600;/)
   })
 })
+
+// #477: トラックパッドのピンチで画面全体が拡大・ずれないよう、タッチ UI 以外のルートでパン以外のタッチ操作を止める。
+describe('ピンチズームの抑止', () => {
+  test('タッチ UI（Android）以外のルートは touch-action: pan-x pan-y（Android の表示は変えない）', () => {
+    expect(resetCss).toMatch(
+      /:root:not\(\[data-touch-ui\]\)\s*\{\s*touch-action:\s*pan-x pan-y;\s*\}/,
+    )
+  })
+})

@@ -2,6 +2,7 @@
 // 親が contentDocument に触れて (a) 内容の高さを測り (b) リンクのクリックを捕捉する（docs §3.8）。
 // WebView2 で動かない場合に備え、失敗は握りつぶさず undefined を返して呼び出し側が固定高＋内部スクロール
 // （docs §3.8 の代替案①）へフォールバックできるようにする。
+import { guardPageZoom } from '../../composables/pageZoomGuard'
 import { isOpenableUrl } from '../../lib/sanitize'
 
 /** 高さ計測が使えないときの固定高（px）。iframe 内部でスクロールする。 */
@@ -104,6 +105,8 @@ export function bindFrameDocument(
     }
     // 画像の遅延読み込みなど、ResizeObserver が拾えないケースの保険（load はバブルしないので capture）。
     doc.addEventListener('load', measure, true)
+    // 本文の中でのピンチも、アプリ本体と同じく止める（iframe は別文書で、親のリスナーは届かない。#477）。
+    const unguardZoom = guardPageZoom(doc)
 
     return {
       measured,
@@ -111,6 +114,7 @@ export function bindFrameDocument(
         doc.removeEventListener('click', onClick)
         doc.removeEventListener('auxclick', onClick)
         doc.removeEventListener('load', measure, true)
+        unguardZoom()
         observer?.disconnect()
       },
     }

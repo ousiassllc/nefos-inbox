@@ -152,3 +152,21 @@ describe('横スクロールバー', () => {
     expect(heights).toEqual([321])
   })
 })
+
+describe('bindFrameDocument のピンチズーム抑止（#477）', () => {
+  function wheel(doc: Document, ctrlKey: boolean): boolean {
+    const ev = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -40, ctrlKey })
+    // happy-dom の WheelEvent は ctrlKey を初期値から取り込まないので、ブラウザの実物と同じ値を直接置く。
+    Object.defineProperty(ev, 'ctrlKey', { value: ctrlKey })
+    doc.body.dispatchEvent(ev)
+    return ev.defaultPrevented
+  }
+
+  test('本文の中の Ctrl 付きホイール（ピンチ）は止め、通常のホイールは止めない。外したあとは止めない', () => {
+    const { doc, binding } = setup('<p>x</p>')
+    expect(wheel(doc, true)).toBe(true)
+    expect(wheel(doc, false)).toBe(false)
+    binding?.release()
+    expect(wheel(doc, true)).toBe(false)
+  })
+})
