@@ -11,6 +11,12 @@ body,
   margin: 0;
 }
 
+/* トラックパッドや画面のピンチで画面全体が拡大・ずれないようにする（#477。ホイールの Ctrl 付きは composables/pageZoomGuard.ts が止める）。
+   パン（スクロール）は許す。ペイン分割ハンドルなどの touch-action: none は、これと重ねても none のまま。タッチ UI（Android）は変えない。 */
+:root:not([data-touch-ui]) {
+  touch-action: pan-x pan-y;
+}
+
 body {
   background: var(--bone);
   color: var(--ink);
