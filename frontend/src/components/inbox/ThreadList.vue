@@ -179,7 +179,7 @@ function onKeydown(ev: KeyboardEvent): void {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: var(--z-base);
   pointer-events: none;
 }
 
