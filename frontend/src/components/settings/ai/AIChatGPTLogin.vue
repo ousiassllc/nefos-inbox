@@ -86,7 +86,7 @@ async function select(a: ChatGPTAccount): Promise<void> {
   busy.value = 'select'
   try {
     await store.selectChatGPTAccount(a.id)
-    ui.pushToast('success', msg.ai.chatgpt.switched(label(a)))
+    ui.pushToast('success', msg.ai.chatgpt.switched(label(a)), label(a))
   } catch (e) {
     const err = parseBindingError(e)
     if (err.details?.reason === 'account_signed_out') {

@@ -96,7 +96,7 @@ async function save(): Promise<void> {
       saving.value = false
     }
   }
-  ui.pushToast('success', t.added(result.displayName))
+  ui.pushToast('success', t.added(result.displayName), result.displayName)
   ui.closeDialog('addAccount')
   emit('done', result)
 }
