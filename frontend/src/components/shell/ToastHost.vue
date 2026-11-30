@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CheckCircle, InfoCircle } from '@iconoir/vue'
-import { onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { vRipple } from '../../lib/ripple'
 import { useUiStore } from '../../stores/ui'
 
@@ -11,6 +11,12 @@ const ui = useUiStore()
 // 表示時間は tokens.css の --toast-duration（3s）・--toast-duration-action（5s）と同じ値（JS で数えるので定数でも持つ。値の一致は designGuideToast.test.ts が検査する）。
 const TOAST_DURATION_MS = 3000
 const TOAST_DURATION_ACTION_MS = 5000
+// 名前を文頭に置く文言（「<名前> を削除しました。」）は、長いと末尾の動詞が … で消える。結果が読めるよう、省略するのは名前のほうにする。
+const named = computed(() => {
+  const t = ui.toast
+  if (!t?.name || !t.message.startsWith(t.name)) return undefined
+  return { name: t.name, rest: t.message.slice(t.name.length) }
+})
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function stop(): void {
@@ -54,7 +60,10 @@ onBeforeUnmount(stop)
       >
         <CheckCircle v-if="ui.toast.kind === 'success'" class="icon icon-sm" aria-hidden="true" />
         <InfoCircle v-else class="icon icon-sm" aria-hidden="true" />
-        <span class="msg">{{ ui.toast.message }}</span>
+        <span v-if="named" class="msg msg-named">
+          <span class="name">{{ named.name }}</span><span class="rest">{{ named.rest }}</span>
+        </span>
+        <span v-else class="msg">{{ ui.toast.message }}</span>
         <button
           v-if="ui.toast.action"
           v-ripple
@@ -142,6 +151,24 @@ onBeforeUnmount(stop)
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 名前つき: 名前だけが縮んで … になり、残り（結果の動詞）は常に読める。rest の先頭の空白は pre で残す */
+.msg-named {
+  display: flex;
+}
+
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rest {
+  flex: none;
+  white-space: pre;
 }
 
 .snackbar .msg {

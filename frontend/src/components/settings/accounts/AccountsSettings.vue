@@ -29,11 +29,17 @@ function statusOf(a: Account): string {
 }
 
 /** 1 アカウントに対する操作を実行し、失敗は日本語メッセージのエラートーストにする。 */
-async function run(id: string, op: () => Promise<unknown>, success?: string): Promise<boolean> {
+async function run(
+  id: string,
+  op: () => Promise<unknown>,
+  success?: string,
+  /** `success` の文頭にあるアカウント名（長いとき、トーストは名前のほうを省略する）。 */
+  name?: string,
+): Promise<boolean> {
   busyId.value = id
   try {
     await op()
-    if (success) ui.pushToast('success', success)
+    if (success) ui.pushToast('success', success, name)
     return true
   } catch (e) {
     ui.pushAlert(parseBindingError(e).message)
@@ -56,7 +62,7 @@ function setNotify(a: Account, notifyEnabled: boolean): Promise<boolean> {
 }
 
 function reconnect(a: Account): Promise<boolean> {
-  return run(a.id, () => accountsStore.reconnect(a.id), msg.accounts.reconnected(a.displayName))
+  return run(a.id, () => accountsStore.reconnect(a.id), msg.accounts.reconnected(a.displayName), a.displayName)
 }
 
 async function move(a: Account, direction: -1 | 1): Promise<void> {
@@ -81,7 +87,7 @@ async function move(a: Account, direction: -1 | 1): Promise<void> {
 async function confirmRemove(): Promise<void> {
   const a = removeTarget.value
   if (!a) return
-  const ok = await run(a.id, () => accountsStore.remove(a.id), msg.accounts.removed(a.displayName))
+  const ok = await run(a.id, () => accountsStore.remove(a.id), msg.accounts.removed(a.displayName), a.displayName)
   if (ok) removeOpen.value = false
 }
 

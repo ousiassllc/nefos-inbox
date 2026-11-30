@@ -38,7 +38,7 @@ async function remove(): Promise<void> {
   deletingId.value = c.id
   try {
     await accountsStore.deleteOAuthClient(c.id)
-    ui.pushToast('success', msg.oauth.removed(c.name))
+    ui.pushToast('success', msg.oauth.removed(c.name), c.name)
     removeOpen.value = false
   } catch (e) {
     // OAUTH_CLIENT_IN_USE（他経路で使用中になった場合）を含め、Go 側のメッセージを表示する。
