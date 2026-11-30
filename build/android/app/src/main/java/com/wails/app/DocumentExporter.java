@@ -172,14 +172,16 @@ final class DocumentExporter {
     }
 
     private void copyAndReport(Host host, int id, File src, Object uri) {
-        boolean ok = false;
+        // 成功はリソースを閉じたあとに決める。出力ストリームの close() は、書き込みを別プロセスで受けるプロバイダ
+        // （信頼できるパイプ）の受け側のエラーを IOException で知らせる唯一の手段で、try-with-resources はそれを catch へ送る。
+        boolean failed = false;
         try (InputStream in = new FileInputStream(src); OutputStream out = host.openOutput(uri)) {
             DocumentPaths.copy(in, out);
             out.flush();
-            ok = true;
         } catch (Exception e) {
-            // 失敗の詳細（パス・Uri を含みうる）は返さない。
+            failed = true; // 失敗の詳細（パス・Uri を含みうる）は返さない。
         }
+        final boolean ok = !failed;
         if (!ok) {
             host.deleteDocument(uri); // 途中までのファイルを保存先に残さない
         }

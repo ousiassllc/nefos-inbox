@@ -38,6 +38,7 @@ public class DocumentExporterTest {
         Exception launchError;
         boolean failOpen;
         boolean failWrite;
+        boolean failClose;
 
         @Override public File exportsDir() { return exports; }
         @Override public void runOnMain(Runnable r) { r.run(); }
@@ -56,6 +57,9 @@ public class DocumentExporterTest {
                 @Override public void write(byte[] b, int off, int len) throws IOException {
                     if (failWrite) throw new IOException("disk full");
                     sink.write(b, off, len);
+                }
+                @Override public void close() throws IOException {
+                    if (failClose) throw new IOException("provider rejected the data");
                 }
             };
         }
@@ -152,6 +156,16 @@ public class DocumentExporterTest {
         host.failOpen = true;
         ex.commit(host, 1, temp("save-1", "DATA"));
         assertEquals("1:failed:null:write_failed", host.events.get(1));
+    }
+
+    @Test public void closeFailure_isReportedAsFailedAndDeletesDocument() throws IOException {
+        ex.begin(host, 1, "a.pdf", "application/pdf");
+        ex.onPickerResult(host, "uri1");
+        host.failClose = true; // 書き込みは通るが close() で失敗する（信頼できるパイプの受け側のエラー）
+        assertNull(ex.commit(host, 1, temp("save-1", "DATA")));
+        assertEquals("1:failed:null:write_failed", host.events.get(1));
+        assertEquals("保存できていない保存先を残さない", List.of("uri1"), host.deleted);
+        assertNull("失敗の後でも次の保存を始められる", ex.begin(host, 2, "a.pdf", "application/pdf"));
     }
 
     @Test public void abort_afterPick_deletesEmptyDocument() throws IOException {
