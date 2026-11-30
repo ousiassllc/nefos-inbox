@@ -49,6 +49,19 @@ describe('findLinks', () => {
     expect(hrefs('x@y')).toEqual([])
   })
 
+  test('スキーム・www. が大文字でも見つける（大文字小文字を区別しない）。語の一部の WWW. や他のスキームは候補にしない', () => {
+    expect(hrefs('HTTP://EXAMPLE.COM')).toEqual(['HTTP://EXAMPLE.COM'])
+    expect(hrefs('HTTPS://example.com/a')).toEqual(['HTTPS://example.com/a'])
+    expect(hrefs('WWW.EXAMPLE.COM')).toEqual(['https://WWW.EXAMPLE.COM'])
+    expect(texts('見て Https://E.example/a. と WWW.E.example、')).toEqual([
+      'Https://E.example/a',
+      'WWW.E.example',
+    ])
+    expect(hrefs('AWWW.E.EXAMPLE JAVASCRIPT:alert(1) FTP://E.EXAMPLE USER@E.EXAMPLE')).toEqual([
+      'mailto:USER@E.EXAMPLE',
+    ])
+  })
+
   test('https://user@host の @ をメールにせず、URL 内のメールアドレスも URL の一部のまま', () => {
     expect(hrefs('https://u@e.example/p?mail=a@b.example')).toEqual([
       'https://u@e.example/p?mail=a@b.example',
