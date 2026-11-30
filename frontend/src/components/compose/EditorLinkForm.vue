@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
+import { normalizeLinkUrl } from '../../lib/linkUrl'
 import { compose as msg } from '../../lib/messages'
-import { normalizeLinkUrl } from '../../lib/richtext'
 import BaseButton from '../ui/BaseButton.vue'
 
 const props = defineProps<{ initial: string }>()
