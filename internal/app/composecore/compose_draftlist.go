@@ -44,7 +44,7 @@ func (s *Service) ListDrafts(ctx context.Context, accountIDs []string) (dto.Draf
 	out := dto.DraftList{Items: []dto.DraftSummary{}, Failures: []dto.AccountFailure{}}
 	for i, a := range accounts {
 		if errs[i] != nil {
-			out.Failures = append(out.Failures, dto.AccountFailure{AccountID: a.ID, Error: apperr.ToMap(apperr.FromInfra(errs[i], a.ID))})
+			out.Failures = append(out.Failures, dto.AccountFailure{AccountID: a.ID, Error: apperr.ToMap(s.d.GmailErr(ctx, a.ID, errs[i]))})
 			continue
 		}
 		out.Truncated = out.Truncated || lists[i].Truncated
@@ -105,7 +105,7 @@ func (s *Service) DiscardDraft(ctx context.Context, ref dto.DraftRef) error {
 		return err
 	}
 	if err := s.d.Gmail.DeleteDraft(ctx, ref.AccountID, ref.DraftID); err != nil && !errors.Is(err, gmail.ErrNotFound) {
-		return apperr.FromInfra(err, ref.AccountID)
+		return s.d.GmailErr(ctx, ref.AccountID, err)
 	}
 	s.invalidateThread(ref.AccountID, ref.ThreadID)
 	return nil

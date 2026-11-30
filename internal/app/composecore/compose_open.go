@@ -98,7 +98,7 @@ func (s *Service) initThreaded(ctx context.Context, cs *composeSession, req dto.
 	}
 	thread, err := s.d.Threads.Get(ctx, ref.AccountID, ref.ThreadID)
 	if err != nil {
-		return emptyContent(), apperr.FromInfra(err, ref.AccountID)
+		return emptyContent(), s.d.GmailErr(ctx, ref.AccountID, err)
 	}
 	msg, ok := pickSource(thread.Messages, acct.Email, req.SourceMessageID)
 	if !ok {
@@ -142,7 +142,7 @@ func (s *Service) initThreaded(ctx context.Context, cs *composeSession, req dto.
 func (s *Service) restoreDraft(ctx context.Context, cs *composeSession, draftID string) (content dto.ComposeContent, attErr, err error) {
 	d, err := s.d.Gmail.GetDraft(ctx, cs.accountID, draftID)
 	if err != nil {
-		return emptyContent(), nil, apperr.FromInfra(err, cs.accountID)
+		return emptyContent(), nil, s.d.GmailErr(ctx, cs.accountID, err)
 	}
 	var declared int64
 	for _, a := range d.Attachments {
@@ -174,7 +174,7 @@ func (s *Service) fetchDraftAttachments(ctx context.Context, accountID string, d
 	for _, a := range d.Attachments {
 		data, err := s.d.Gmail.GetAttachment(ctx, accountID, d.Message.ID, a.ID)
 		if err != nil {
-			return nil, apperr.FromInfra(err, accountID)
+			return nil, s.d.GmailErr(ctx, accountID, err)
 		}
 		if total += int64(len(data)); total > attachmentLimitBytes {
 			return nil, errAttachmentTooLarge()
