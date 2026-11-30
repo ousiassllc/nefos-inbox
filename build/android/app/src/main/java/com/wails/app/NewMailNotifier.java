@@ -162,10 +162,10 @@ final class NewMailNotifier {
         return n;
     }
 
-    /** 「再接続が必要」を通知する（アカウントごとに 1 つ。タップでアプリを開く）。 */
-    void postReconnect(String accountId, String email) {
+    /** 「再接続が必要」を通知する（アカウントごとに 1 つ。タップでアプリを開く）。通知を出したら true、通知が許可されていなければ false。 */
+    boolean postReconnect(String accountId, String email) {
         if (!canNotify()) {
-            return;
+            return false;
         }
         NotificationChannel ch = new NotificationChannel(NotificationPlan.RECONNECT_CHANNEL_ID,
                 "再接続が必要", NotificationManager.IMPORTANCE_DEFAULT);
@@ -182,6 +182,12 @@ final class NewMailNotifier {
                 .setContentIntent(openAppIntent(accountId))
                 .build();
         manager.notify(accountId, NotificationPlan.reconnectNotificationId(accountId), n);
+        return true;
+    }
+
+    /** 再接続できた（同期が ok に戻った）アカウントの「再接続が必要」の通知を取り消す。無ければ何もしない。 */
+    void cancelReconnect(String accountId) {
+        manager.cancel(accountId, NotificationPlan.reconnectNotificationId(accountId));
     }
 
     /** アカウント削除: 通知チャネルと、そのアカウントの表示中の通知（スレッド・サマリー・再接続）を消す。 */
