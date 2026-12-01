@@ -97,6 +97,7 @@ onBeforeUnmount(stop)
   display: flex;
   align-items: center;
   gap: var(--s-2);
+  min-width: 0; /* .toasts の max-width を超えて、長い名前で押し広げられない（flex アイテムの自動最小幅で縮まなくなるのを防ぐ。.snackbar と同じ） */
   height: var(--toast-h);
   padding: 0 var(--s-4);
   border-radius: var(--r-full);

@@ -47,4 +47,14 @@ describe('名前つきのトースト（O3・#483）: 長い名前は名前の�
     expect(rest).toContain('flex: none')
     expect(rest).toContain('white-space: pre')
   })
+
+  // happy-dom はレイアウトを持たないので、縮む経路（.toasts の max-width → .toast → .msg → .name）の宣言を検査する。
+  // .toast に min-width: 0 が無いと、flex アイテムの自動最小幅（名前の幅）で縮まず、外枠を超えて広がる（Chromium で 832px > 480px を確認）。
+  test('.toast は外枠 .toasts の max-width まで縮められる（min-width: 0）。.snackbar と同じ', () => {
+    expect(rule('shell/ToastHost.vue', '.toasts {')).toContain('max-width: min(480px')
+    expect(rule('shell/ToastHost.vue', '.toast {')).toContain('min-width: 0')
+    expect(rule('shell/ToastHost.vue', '.snackbar {')).toContain('min-width: 0')
+    expect(rule('shell/ToastHost.vue', '.msg {')).toContain('min-width: 0')
+    expect(rule('shell/ToastHost.vue', '.name {')).toContain('min-width: 0')
+  })
 })
