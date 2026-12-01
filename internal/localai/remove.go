@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"syscall"
 	"time"
 )
@@ -17,13 +16,13 @@ const (
 	removeInterval = 500 * time.Millisecond
 )
 
-// removeAllRetry は os.RemoveAll(path) を、retryable な error のときだけ interval 間隔で最大 attempts 回まで試す。
+// removeAllRetry は remove(path)（本番は os.RemoveAll）を、retryable な error のときだけ interval 間隔で最大 attempts 回まで試す。
 // 途中で消せなかった error は、再試行する前にその都度ログへ残す。ctx が終わったら待たずに打ち切り、そのときまでの error を返す。
 // 返す error には errno が分かるように番号を添える（Windows の errno は Error() が文言だけで番号を出さないため）。
-func removeAllRetry(ctx context.Context, log *slog.Logger, path string, attempts int, interval time.Duration, retryable func(error) bool) error {
+func removeAllRetry(ctx context.Context, log *slog.Logger, remove func(string) error, path string, attempts int, interval time.Duration, retryable func(error) bool) error {
 	var err error
 	for i := 1; ; i++ {
-		if err = withErrno(os.RemoveAll(path)); err == nil {
+		if err = withErrno(remove(path)); err == nil {
 			return nil
 		}
 		if i >= attempts || ctx.Err() != nil || !retryable(err) {
