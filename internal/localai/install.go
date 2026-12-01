@@ -90,7 +90,7 @@ func (m *Manager) runInstall(ctx context.Context) (err error) {
 	}
 
 	m.stopProcess() // 古い版が動いていれば止める
-	if err = os.RemoveAll(cfg.runtimeDir()); err != nil {
+	if err = removeAllRetry(ctx, cfg.log, cfg.runtimeDir(), removeAttempts, removeInterval, retryableRemoveError); err != nil {
 		return failure("古い Ollama を消せませんでした。", err)
 	}
 	if err = os.Rename(tmp, cfg.runtimeDir()); err != nil {
