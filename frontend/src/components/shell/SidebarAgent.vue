@@ -34,7 +34,7 @@ const ui = useUiStore()
   min-height: 48px;
   padding: 0 var(--menu-pad-x);
   border: none;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: var(--bone);
   color: var(--ink);
   font: inherit;

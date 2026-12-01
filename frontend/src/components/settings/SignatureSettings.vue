@@ -117,7 +117,7 @@ async function save(): Promise<void> {
     const { [a.id]: _saved, ...rest } = drafts.value
     drafts.value = rest
     editorKey.value++
-    ui.pushToast('success', msg.signature.saved(a.displayName))
+    ui.pushToast('success', msg.signature.saved(a.displayName), a.displayName)
   } catch (e) {
     ui.pushAlert(parseBindingError(e).message)
   } finally {

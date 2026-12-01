@@ -14,6 +14,8 @@ export interface Toast {
   id: number
   kind: ToastKind
   message: string
+  /** 文頭に置いた名前（`message` がこの文字列で始まる）。長いと、結果の動詞でなくこの名前のほうを省略して見せる。 */
+  name?: string
   /** 持つ場合はスナックバー（戻せる結果。操作できるよう、トーストより長く出す） */
   action?: ToastAction
 }
@@ -69,9 +71,10 @@ export const useUiStore = defineStore('ui', () => {
   const agentOpen = ref(false)
   let nextId = 1
 
-  function pushToast(kind: ToastKind, message: string): number {
+  /** `name` は、`message` の文頭にある利用者が付けた名前（アカウント名など）。長くて 1 行に収まらないとき、名前のほうを省略する。 */
+  function pushToast(kind: ToastKind, message: string, name?: string): number {
     const id = nextId++
-    toast.value = { id, kind, message }
+    toast.value = { id, kind, message, name }
     return id
   }
 

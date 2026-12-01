@@ -162,7 +162,7 @@ function openDraft(): void {
   align-items: flex-start;
   gap: var(--s-3);
   padding: var(--s-2) var(--s-4);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: var(--accent-soft);
   color: var(--ink);
   font-size: var(--font-size-sm);
