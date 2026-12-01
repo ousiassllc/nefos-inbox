@@ -13,6 +13,7 @@ import (
 	gmailapi "google.golang.org/api/gmail/v1"
 
 	"github.com/ousiassllc/nefos-inbox/internal/domain/model"
+	"github.com/ousiassllc/nefos-inbox/internal/domain/textconv"
 )
 
 // wordDecoder は RFC 2047 のエンコード語を、ISO-2022-JP／Shift_JIS 等も含めてデコードする。
@@ -34,12 +35,13 @@ func HeaderValue(headers []*gmailapi.MessagePartHeader, name string) string {
 	return ""
 }
 
-// DecodeHeader は RFC 2047 エンコード語をデコードする。失敗したら元の文字列を返す。
+// DecodeHeader は RFC 2047 エンコード語をデコードし、双方向制御文字を除く。
+// 失敗したら元の文字列から双方向制御文字を除いて返す。
 func DecodeHeader(v string) string {
 	if d, err := wordDecoder.DecodeHeader(v); err == nil {
-		return d
+		return textconv.StripBidiControls(d)
 	}
-	return v
+	return textconv.StripBidiControls(v)
 }
 
 // ParseAddressList はアドレスヘッダを解析する（表示名は RFC 2047 デコード、Email は小文字）。
@@ -66,7 +68,7 @@ func ParseAddressList(v string) []model.Address {
 }
 
 func toAddress(a *mail.Address) model.Address {
-	return model.Address{Name: a.Name, Email: strings.ToLower(a.Address)}
+	return model.Address{Name: textconv.StripBidiControls(a.Name), Email: strings.ToLower(a.Address)}
 }
 
 // ParseFrom は From ヘッダの先頭アドレスを返す（無ければゼロ値）。

@@ -3,6 +3,8 @@ package appcore
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ousiassllc/nefos-inbox/internal/domain/textconv"
 )
 
 // windowsReserved は Windows の予約デバイス名（拡張子を除いた名前）。
@@ -19,7 +21,8 @@ const (
 	maxExtBytes = 32
 )
 
-// SanitizeFilename は OS の禁止文字（< > : " / \ | ? * と制御文字）を _ に置き換え、
+// SanitizeFilename は双方向制御文字（拡張子の偽装に使われる）を除き、
+// OS の禁止文字（< > : " / \ | ? * と制御文字）を _ に置き換え、
 // 末尾の空白・ドット、予約名、空文字を安全な名前にする。長さは 255 バイト以内で、拡張子は保つ（本体側を切る）。
 func SanitizeFilename(name string) string {
 	name = strings.Map(func(r rune) rune {
@@ -27,7 +30,7 @@ func SanitizeFilename(name string) string {
 			return '_'
 		}
 		return r
-	}, name)
+	}, textconv.StripBidiControls(name))
 	name = strings.ToValidUTF8(strings.TrimRight(strings.TrimSpace(name), ". "), "_")
 	if name == "" {
 		return "attachment"

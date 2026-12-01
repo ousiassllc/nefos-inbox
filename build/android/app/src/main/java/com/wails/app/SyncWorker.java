@@ -7,6 +7,7 @@ import androidx.annotation.NonNull;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
+import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -35,11 +36,16 @@ public final class SyncWorker extends Worker {
         for (SyncOutcome.NewMail m : plan.notify) {
             notifier.postNewMail(m.accountId, m.accountEmail, m.threadId, m.title, m.body);
         }
+        Set<String> notPosted = new HashSet<>();
         for (SyncOutcome.Account a : plan.reconnect) {
-            notifier.postReconnect(a.id, a.email);
+            if (!notifier.postReconnect(a.id, a.email)) {
+                notPosted.add(a.id);
+            }
         }
-        Set<String> saved = plan.reconnectNotified;
-        state.save(saved);
+        for (String id : plan.cancelReconnect) {
+            notifier.cancelReconnect(id);
+        }
+        state.save(plan.notifiedAfterPosting(notPosted));
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "sync done: ok=" + outcome.ok + " new=" + plan.notify.size() + " result=" + plan.result);
         }

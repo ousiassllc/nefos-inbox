@@ -153,7 +153,7 @@ func (s *Service) Send(ctx context.Context, sessionID, confirmToken string, cont
 
 	msg, err := s.d.Gmail.Send(ctx, view.accountID, raw, view.sendThreadID)
 	if err != nil {
-		return dto.SendResult{}, apperr.FromInfra(err, view.accountID)
+		return dto.SendResult{}, s.d.GmailErr(ctx, view.accountID, err)
 	}
 	sent = true
 	res := dto.SendResult{MessageID: msg.MessageID, ThreadID: msg.ThreadID}
@@ -222,7 +222,7 @@ func (s *Service) afterSend(ctx context.Context, view composeSession, c dto.Comp
 	}
 	if view.archive && origThreadID != "" {
 		if err := s.d.Gmail.ModifyThread(ctx, acctID, origThreadID, nil, []string{labelInbox}); err != nil {
-			res.ArchiveError = apperr.ToMap(apperr.FromInfra(err, acctID))
+			res.ArchiveError = apperr.ToMap(s.d.GmailErr(ctx, acctID, err))
 			s.log().Warn("送信後のアーカイブに失敗しました", "accountId", acctID)
 		} else {
 			res.Archived = true

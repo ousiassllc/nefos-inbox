@@ -99,7 +99,7 @@ func (s *Service) outgoingAttachments(ctx context.Context, cs composeSession) (o
 			}
 		case data == nil && a.Source == attachmentForwarded:
 			if data, err = s.d.Gmail.GetAttachment(ctx, cs.accountID, a.MessageID, a.GmailAtt); err != nil {
-				return nil, nil, apperr.FromInfra(err, cs.accountID)
+				return nil, nil, s.d.GmailErr(ctx, cs.accountID, err)
 			}
 			if int64(len(data)) != a.Size {
 				return nil, nil, errAttachmentIO(a.Filename)

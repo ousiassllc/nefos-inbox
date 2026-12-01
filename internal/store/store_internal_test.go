@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,4 +43,32 @@ func TestEmailRange(t *testing.T) {
 	assert.Equal(t, "b", to, "最終文字が上限のときは 1 つ前の文字を進める")
 	_, to = emailRange("")
 	assert.Equal(t, "\U0010FFFF", to)
+}
+
+// ラベル一括取得は対象スレッドの組から結合を始め、message_labels を全件走査しないこと（#502）。
+func TestLabelsQueryDoesNotScanMessageLabels(t *testing.T) {
+	ctx := context.Background()
+	s, err := open(ctx, filepath.Join(t.TempDir(), "p.db"))
+	require.NoError(t, err)
+	defer func() { _ = s.Close() }()
+
+	query, args := labelsQuery([]ThreadRow{
+		{AccountID: "a1", ThreadID: "t1"},
+		{AccountID: "a1", ThreadID: "t2"},
+	})
+	require.Len(t, args, 4)
+	res, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+	require.NoError(t, err)
+	defer func() { _ = res.Close() }()
+	var plan []string
+	for res.Next() {
+		var id, parent, notused int
+		var detail string
+		require.NoError(t, res.Scan(&id, &parent, &notused, &detail))
+		plan = append(plan, detail)
+	}
+	require.NoError(t, res.Err())
+	joined := strings.Join(plan, "\n")
+	assert.NotContains(t, joined, "SCAN ml", joined)
+	assert.Contains(t, joined, "idx_messages_thread", joined)
 }

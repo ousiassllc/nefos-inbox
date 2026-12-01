@@ -114,17 +114,6 @@ export function cleanRichHtml(html: string): string {
   return sanitizeToBody(html, EDITOR_TAGS, true).innerHTML
 }
 
-/** リンク URL を http／https／mailto に限定する。スキームなしは https:// を補う。許可外は undefined。 */
-export function normalizeLinkUrl(raw: string): string | undefined {
-  const url = raw.trim()
-  if (url === '' || /\s/.test(url)) return undefined
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)
-  if (scheme) return ALLOWED_URI.test(url) ? url : undefined
-  if (/^[^/@\s]+@[^/@\s]+$/.test(url)) return `mailto:${url}`
-  if (url.startsWith('//')) return undefined
-  return `https://${url}`
-}
-
 /** エディタのリンクで許可する URL か。 */
 export function isAllowedLink(url: string): boolean {
   return ALLOWED_URI.test(url.trim())

@@ -110,4 +110,36 @@ public class SyncPlanTest {
         assertTrue(p.notify.isEmpty());
         assertTrue(p.reconnect.isEmpty());
     }
+
+    @Test
+    public void syncedAccountsHaveTheirReconnectNotificationCancelled() {
+        SyncPlan p = SyncPlan.of(ok(new ArrayList<SyncOutcome.NewMail>(),
+                acct("a", "ok"), acct("b", "needs_reauth"), acct("c", "error")), 0, set("a", "b"));
+        assertEquals(Arrays.asList("a"), p.cancelReconnect);
+    }
+
+    @Test
+    public void failedRunCancelsNothing() {
+        assertTrue(SyncPlan.of(SyncOutcome.failed(SyncOutcome.ERROR_FAILED), 0, set("a")).cancelReconnect.isEmpty());
+    }
+
+    @Test
+    public void reconnectNotPostedIsNotRecordedAsNotified() {
+        SyncOutcome o = ok(new ArrayList<SyncOutcome.NewMail>(), acct("a", "needs_reauth"), acct("b", "needs_reauth"));
+        SyncPlan p = SyncPlan.of(o, 0, set());
+        assertEquals(2, p.reconnect.size());
+        // a だけ通知できた（b は通知が許可されていなかった）。
+        Set<String> saved = p.notifiedAfterPosting(set("b"));
+        assertEquals(set("a"), saved);
+        // 許可されたあとの次の同期で、b だけ改めて通知する。
+        SyncPlan next = SyncPlan.of(o, 0, saved);
+        assertEquals(1, next.reconnect.size());
+        assertEquals("b", next.reconnect.get(0).id);
+    }
+
+    @Test
+    public void allReconnectPostedKeepsEveryRecord() {
+        SyncPlan p = SyncPlan.of(ok(new ArrayList<SyncOutcome.NewMail>(), acct("a", "needs_reauth")), 0, set("x"));
+        assertEquals(p.reconnectNotified, p.notifiedAfterPosting(Collections.<String>emptySet()));
+    }
 }

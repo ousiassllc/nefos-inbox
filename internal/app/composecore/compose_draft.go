@@ -54,7 +54,7 @@ func (s *Service) SaveDraft(ctx context.Context, sessionID string, content dto.C
 
 	draftID, err := s.writeDraft(ctx, view, raw)
 	if err != nil {
-		return dto.SaveDraftResult{}, apperr.FromInfra(err, view.accountID)
+		return dto.SaveDraftResult{}, s.d.GmailErr(ctx, view.accountID, err)
 	}
 	s.keepFetched(sessionID, fetched)
 	if draftID != view.draftID || view.draftAcctID != view.accountID {

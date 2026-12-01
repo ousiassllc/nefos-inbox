@@ -114,7 +114,7 @@ func (s *Service) DiscardCompose(ctx context.Context, sessionID string) error {
 	s.mu.Unlock()
 	if draftID != "" {
 		if err := s.d.Gmail.DeleteDraft(ctx, draftAcct, draftID); err != nil && !errors.Is(err, gmail.ErrNotFound) {
-			return apperr.FromInfra(err, draftAcct)
+			return s.d.GmailErr(ctx, draftAcct, err)
 		}
 		s.invalidateThread(draftAcct, view.sendThreadID) // 削除した下書きをスレッド表示に残さない
 	}

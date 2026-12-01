@@ -80,9 +80,10 @@ func run() error {
 	// マイグレーションの失敗は起動を中止する（NF §5。main がエラーダイアログを出す）。
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	st, err := store.Open(ctx, filepath.Join(dir, "hitomado.db"))
+	dbPath := filepath.Join(dir, headless.DBFileName)
+	st, err := store.Open(ctx, dbPath)
 	if err != nil {
-		return fmt.Errorf("データベースを開けませんでした（%s）: %w", filepath.Join(dir, "hitomado.db"), err)
+		return fmt.Errorf("データベースを開けませんでした（%s）: %w", dbPath, err)
 	}
 	defer func() { _ = st.Close() }()
 	// AppStopped は st.Close より先に実行する（defer は後入れ先出し）。st を閉じたあとに来た Worker が、閉じた DB に対して

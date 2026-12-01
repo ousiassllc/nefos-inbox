@@ -12,18 +12,21 @@ import (
 
 func TestSanitizeFilename(t *testing.T) {
 	cases := map[string]string{
-		"normal.txt":       "normal.txt",
-		`a<b>c:d"e|f.txt`:  "a_b_c_d_e_f.txt",
-		`..\..\evil.exe`:   ".._.._evil.exe",
-		"line\nbreak.txt":  "line_break.txt",
-		"trailing. . ":     "trailing",
-		"":                 "attachment",
-		"   ":              "attachment",
-		"...":              "attachment",
-		"CON":              "_CON",
-		"nul.txt":          "_nul.txt",
-		"日本語の資料.pdf":       "日本語の資料.pdf",
-		"bad\xffbytes.txt": "bad_bytes.txt",
+		"normal.txt":             "normal.txt",
+		`a<b>c:d"e|f.txt`:        "a_b_c_d_e_f.txt",
+		`..\..\evil.exe`:         ".._.._evil.exe",
+		"line\nbreak.txt":        "line_break.txt",
+		"trailing. . ":           "trailing",
+		"":                       "attachment",
+		"   ":                    "attachment",
+		"...":                    "attachment",
+		"CON":                    "_CON",
+		"nul.txt":                "_nul.txt",
+		"日本語の資料.pdf":             "日本語の資料.pdf",
+		"bad\xffbytes.txt":       "bad_bytes.txt",
+		"invoice\u202Efdp.exe":   "invoicefdp.exe",
+		"\u202E\u2066":           "attachment",
+		"👨\u200D👩\u200D👧 写真.png": "👨\u200D👩\u200D👧 写真.png",
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, appcore.SanitizeFilename(in), "入力 %q", in)

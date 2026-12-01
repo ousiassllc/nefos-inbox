@@ -19,7 +19,7 @@ const WWW_URL = `(?<![A-Za-z0-9._%+@/-])www\\.[${URL_CHARS}]+`
 // ローカル部は直前が同じ文字種のときは途中から始めない。ドメインは 1 つ以上のドット区切りで、末尾（TLD）は英字 2 文字以上。
 const EMAIL = '(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}'
 // 先に当たるものが優先（https://user@host の @ をメールとして拾わないよう、URL を先に置く）。
-const CANDIDATE = new RegExp(`${SCHEME_URL}|${WWW_URL}|${EMAIL}`, 'g')
+const CANDIDATE = new RegExp(`${SCHEME_URL}|${WWW_URL}|${EMAIL}`, 'gi')
 
 const CLOSERS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 // 文末の句読点として URL に含めない文字
@@ -34,28 +34,25 @@ const TRAILING_PUNCT: Record<string, true> = {
   '*': true,
 }
 
-function count(s: string, ch: string): number {
-  let n = 0
-  for (const c of s) if (c === ch) n++
-  return n
-}
-
-/** 末尾の句読点と、対応する開きかっこのない閉じかっこを落とす。 */
+/** 末尾の句読点と、対応する開きかっこのない閉じかっこを落とす。かっこの数は 1 回だけ数え、落とすたびに差分で更新する（O(n)）。 */
 function trimTrailing(s: string): string {
-  let out = s
-  for (;;) {
-    const last = out.at(-1)
-    if (last === undefined) return out
+  const counts: Record<string, number> = {}
+  for (const c of s) counts[c] = (counts[c] ?? 0) + 1
+  let end = s.length
+  while (end > 0) {
+    const last = s[end - 1] as string
     const open = CLOSERS[last]
     if (
       TRAILING_PUNCT[last] === true ||
-      (open !== undefined && count(out, last) > count(out, open))
+      (open !== undefined && (counts[last] ?? 0) > (counts[open] ?? 0))
     ) {
-      out = out.slice(0, -1)
+      counts[last] = (counts[last] ?? 0) - 1
+      end--
       continue
     }
-    return out
+    break
   }
+  return s.slice(0, end)
 }
 
 /** ホストが空でなく、スキームが http／https のときだけ true。"https://" や "https://." のような殻を弾く。 */

@@ -12,6 +12,7 @@ import (
 	gmailapi "google.golang.org/api/gmail/v1"
 
 	"github.com/ousiassllc/nefos-inbox/internal/domain/model"
+	"github.com/ousiassllc/nefos-inbox/internal/domain/textconv"
 )
 
 // MaxInlineImageBytes はインライン画像 1 枚あたりの取得上限（超えたらスキップ）。
@@ -79,7 +80,7 @@ func walk(p *gmailapi.MessagePart, out *Parts) {
 		}
 		return
 	}
-	info := model.AttachmentInfo{ID: attID, Filename: p.Filename, MimeType: p.MimeType, Size: size}
+	info := model.AttachmentInfo{ID: attID, Filename: textconv.StripBidiControls(p.Filename), MimeType: p.MimeType, Size: size}
 	if cid := contentID(p.Headers); cid != "" && strings.HasPrefix(mt, "image/") {
 		out.Inlines = append(out.Inlines, InlineRef{
 			CID: cid, MimeType: p.MimeType, Data: data, AttID: attID, Size: size,

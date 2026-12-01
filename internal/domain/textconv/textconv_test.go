@@ -29,3 +29,18 @@ func TestPreview(t *testing.T) {
 	assert.Equal(t, "a b\nc d", Preview("<p>a \t b<br>c　d</p>", 50), "行内の空白は 1 つに畳む")
 	assert.Equal(t, "あ\n\nい", Preview("<p>あ</p><p>　</p><p>　</p><p>い</p>", 50), "空白だけの行が続いても空行は 1 つ")
 }
+
+func TestStripBidiControls(t *testing.T) {
+	assert.Equal(t, "invoicefdp.exe", StripBidiControls("invoice\u202Efdp.exe"))
+	assert.Equal(t, "日本語.pdf", StripBidiControls("日本語.pdf"))
+	assert.Equal(t, "", StripBidiControls("\u2066\u2069"))
+	assert.Equal(t, "ab", StripBidiControls("a\u061C\u200E\u200Fb"))
+	for _, keep := range []string{
+		"👨\u200D👩\u200D👧",                 // ZWJ 連結の絵文字
+		"می\u200Cخواهم",                   // ZWNJ（ペルシア語）
+		"🏴\U000E0067\U000E0062\U000E007F", // タグ文字つきの旗
+		"a\u200Bb\uFEFFc\u00ADd",          // ゼロ幅スペース・BOM・ソフトハイフン
+	} {
+		assert.Equal(t, keep, StripBidiControls(keep), "入力 %q", keep)
+	}
+}

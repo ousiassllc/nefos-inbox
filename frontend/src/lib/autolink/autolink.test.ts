@@ -49,6 +49,19 @@ describe('findLinks', () => {
     expect(hrefs('x@y')).toEqual([])
   })
 
+  test('スキーム・www. が大文字でも見つける（大文字小文字を区別しない）。語の一部の WWW. や他のスキームは候補にしない', () => {
+    expect(hrefs('HTTP://EXAMPLE.COM')).toEqual(['HTTP://EXAMPLE.COM'])
+    expect(hrefs('HTTPS://example.com/a')).toEqual(['HTTPS://example.com/a'])
+    expect(hrefs('WWW.EXAMPLE.COM')).toEqual(['https://WWW.EXAMPLE.COM'])
+    expect(texts('見て Https://E.example/a. と WWW.E.example、')).toEqual([
+      'Https://E.example/a',
+      'WWW.E.example',
+    ])
+    expect(hrefs('AWWW.E.EXAMPLE JAVASCRIPT:alert(1) FTP://E.EXAMPLE USER@E.EXAMPLE')).toEqual([
+      'mailto:USER@E.EXAMPLE',
+    ])
+  })
+
   test('https://user@host の @ をメールにせず、URL 内のメールアドレスも URL の一部のまま', () => {
     expect(hrefs('https://u@e.example/p?mail=a@b.example')).toEqual([
       'https://u@e.example/p?mail=a@b.example',
@@ -64,6 +77,32 @@ describe('findLinks', () => {
     ).toBe(s)
     expect(splitLinks(s).filter((x) => x.href)).toHaveLength(2)
     expect(splitLinks('')).toEqual([])
+  })
+})
+
+describe('findLinks の計算量（#513）', () => {
+  // 現行の 2 乗実装では 200,000 文字で数分かかる。余裕を持たせた緩い上限で線形時間を確かめる。
+  const LIMIT_MS = 2000
+  test.each([')', ']', '}'])(
+    'URL の直後に %s が大量に続いても線形時間で、末尾の閉じかっこを落とす',
+    (c) => {
+      const text = `https://a.example/${c.repeat(200_000)}`
+      const t0 = performance.now()
+      const links = findLinks(text)
+      expect(performance.now() - t0).toBeLessThan(LIMIT_MS)
+      expect(links.map((l) => text.slice(l.start, l.end))).toEqual(['https://a.example/'])
+    },
+  )
+
+  test('開きかっこと対の閉じかっこは残し、余った閉じかっこだけを落とす', () => {
+    const n = 100_000
+    const text = `https://a.example/${'('.repeat(n)}${')'.repeat(n + n)}`
+    const t0 = performance.now()
+    const links = findLinks(text)
+    expect(performance.now() - t0).toBeLessThan(LIMIT_MS)
+    expect(links.map((l) => text.slice(l.start, l.end))).toEqual([
+      `https://a.example/${'('.repeat(n)}${')'.repeat(n)}`,
+    ])
   })
 })
 
