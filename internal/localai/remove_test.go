@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -87,15 +89,34 @@ func TestRemoveAllRetryDoesNotRetryOtherErrors(t *testing.T) {
 	}
 }
 
+// signalHandler は最初のログが出たら notify を閉じる（再試行の待ちに入ったことを知らせる）。
+type signalHandler struct {
+	slog.Handler
+	once   sync.Once
+	notify chan struct{}
+}
+
+func (h *signalHandler) Handle(ctx context.Context, r slog.Record) error {
+	h.once.Do(func() { close(h.notify) })
+	return h.Handler.Handle(ctx, r)
+}
+
 func TestRemoveAllRetryStopsWhenContextEnds(t *testing.T) {
-	log, _ := testLogger()
+	h := &signalHandler{Handler: slog.NewTextHandler(io.Discard, nil), notify: make(chan struct{})}
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	rm, calls := failNTimes(100)
 	done := make(chan error, 1)
 	go func() {
-		// 間隔が 1 時間でも、待っている間に ctx が終われば戻る。
-		done <- removeAllRetry(ctx, log, func(p string) error { cancel(); return rm(p) }, "x", 100, time.Hour, always)
+		// 間隔が 1 時間でも、1 回目の失敗のあとに ctx が終われば待たずに戻る。
+		done <- removeAllRetry(ctx, slog.New(h), rm, "x", 100, time.Hour, always)
 	}()
+	select {
+	case <-h.notify:
+	case <-time.After(5 * time.Second):
+		t.Fatal("1 回目の失敗のログが出ません")
+	}
+	cancel()
 	select {
 	case err := <-done:
 		if !errors.Is(err, syscall.Errno(5)) || *calls != 1 {
@@ -106,12 +127,16 @@ func TestRemoveAllRetryStopsWhenContextEnds(t *testing.T) {
 	}
 }
 
-func TestRemoveAllRetryStopsBeforeRetryWhenContextAlreadyEnded(t *testing.T) {
-	log, _ := testLogger()
+// ctx がすでに終わっていて再試行せずに戻るときも、消せなかった error はログに残る（呼び出し側は中止のログを出さない）。
+func TestRemoveAllRetryLogsFailureWhenContextAlreadyEnded(t *testing.T) {
+	log, buf := testLogger()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	rm, calls := failNTimes(100)
 	if err := removeAllRetry(ctx, log, rm, "x", 5, time.Millisecond, always); err == nil || *calls != 1 {
 		t.Fatalf("err = %v, remove %d 回", err, *calls)
+	}
+	if !strings.Contains(buf.String(), "errno=5") {
+		t.Fatalf("消せなかった error がログにありません:\n%s", buf)
 	}
 }

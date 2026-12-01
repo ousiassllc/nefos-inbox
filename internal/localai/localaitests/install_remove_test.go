@@ -52,7 +52,11 @@ func TestInstallRemoveFailureLogsErrno(t *testing.T) {
 	if err := os.Chmod(locked, 0o500); err != nil { //nolint:gosec // 中のファイルを消せない状況を作るテスト用
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) }) //nolint:gosec // 後始末の権限戻し
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })                    //nolint:gosec // 後始末の権限戻し
+	if f, err := os.Create(filepath.Join(locked, "probe")); err == nil { //nolint:gosec // テストの一時ディレクトリ内。権限を無視する環境（CAP_DAC_OVERRIDE など）では消せない状況を作れない
+		_ = f.Close()
+		t.Skip("読み取り専用にしても書き込めるため、消せない状況を作れない")
+	}
 
 	logs := &syncBuffer{}
 	m, _ := newManager(t, localai.Options{

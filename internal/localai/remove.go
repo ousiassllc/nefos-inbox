@@ -25,10 +25,13 @@ func removeAllRetry(ctx context.Context, log *slog.Logger, remove func(string) e
 		if err = withErrno(remove(path)); err == nil {
 			return nil
 		}
-		if i >= attempts || ctx.Err() != nil || !retryable(err) {
+		if i >= attempts || !retryable(err) {
 			return err
 		}
 		log.Warn("古い Ollama を消せなかったので再試行します", "attempt", i, "max", attempts, "cause", err)
+		if ctx.Err() != nil { // 中止のときは呼び出し側がログを出さないので、この失敗はここで残したものが最後になる
+			return err
+		}
 		t := time.NewTimer(interval)
 		select {
 		case <-ctx.Done():
