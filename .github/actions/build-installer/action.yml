@@ -2,10 +2,24 @@ name: Build the Windows installer
 description: >-
   windows-latest で nefos-inbox.exe と NSIS インストーラー bin/nefos-inbox-v<version>-windows-amd64-setup.exe を作る。
   呼び出し側で actions/checkout を済ませておく。CI とリリースで同じ手順を使うためのもの。
+  sign が true のときは、exe に署名してから NSIS で包み、できたインストーラーにも署名する（Azure Artifact Signing。NF-D02）。
+  署名するときは、呼び出し側で azure/login（OIDC）を済ませておく。
 inputs:
   version:
     description: 版番号。X.Y.Z でも vX.Y.Z（タグ）でもよい（先頭の v は外す）。exe の -X main.version・ファイルバージョン・インストーラーの表示に入る
     required: true
+  sign:
+    description: Azure Artifact Signing で exe とインストーラーに署名するか（'true' / 'false'）
+    default: 'false'
+  signing-endpoint:
+    description: Artifact Signing のエンドポイント（例 https://jpe.codesigning.azure.net/）
+    default: ''
+  signing-account:
+    description: Artifact Signing の署名アカウント名
+    default: ''
+  signing-profile:
+    description: 証明書プロファイル名
+    default: ''
 runs:
   using: composite
   steps:
@@ -29,9 +43,54 @@ runs:
         # choco は PATH を更新しない場合がある。makensis が見つかるようにしておく。
         "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
     - name: Build exe and installer
+      if: inputs.sign != 'true'
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
       run: |
         makensis -VERSION
         wails3 package VERSION="${VERSION#v}"
+
+    # 署名する版: exe を作る → exe に署名 → NSIS で包む → インストーラーに署名
+    # （インストール後の nefos-inbox.exe も、ダウンロードするインストーラーも、発行元が Ousiass合同会社 と表示される）
+    - name: Build exe (signed build)
+      if: inputs.sign == 'true'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: wails3 task windows:build VERSION="${VERSION#v}"
+    - name: Sign exe
+      if: inputs.sign == 'true'
+      uses: azure/artifact-signing-action@v2
+      with:
+        endpoint: ${{ inputs.signing-endpoint }}
+        signing-account-name: ${{ inputs.signing-account }}
+        certificate-profile-name: ${{ inputs.signing-profile }}
+        files: ${{ github.workspace }}\bin\nefos-inbox.exe
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+    - name: Build installer (wraps the signed exe)
+      if: inputs.sign == 'true'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      id: installer
+      run: |
+        makensis -VERSION
+        wails3 task windows:installer:nsis VERSION="${VERSION#v}"
+        # 署名に渡すため、できたインストーラーの絶対パスを出す（NSIS の OUTFILE と同じ名前）
+        installer="bin/nefos-inbox-v${VERSION#v}-windows-amd64-setup.exe"
+        [ -f "$installer" ] || { echo "::error::$installer is missing" >&2; exit 1; }
+        echo "path=$(cygpath -w "$PWD/$installer")" >> "$GITHUB_OUTPUT"
+    - name: Sign installer
+      if: inputs.sign == 'true'
+      uses: azure/artifact-signing-action@v2
+      with:
+        endpoint: ${{ inputs.signing-endpoint }}
+        signing-account-name: ${{ inputs.signing-account }}
+        certificate-profile-name: ${{ inputs.signing-profile }}
+        files: ${{ steps.installer.outputs.path }}
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
