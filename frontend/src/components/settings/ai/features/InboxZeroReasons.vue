@@ -69,7 +69,7 @@ async function toggle(reason: InboxZeroReason, on: boolean): Promise<void> {
 .reason-text {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--list-title-caption-gap);
   font-size: var(--font-size-base);
   line-height: var(--line-height-base);
 }
