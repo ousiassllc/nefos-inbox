@@ -45,6 +45,11 @@ describe('overlayScroll.css', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
   })
 
+  test('重ね要素の z-index は --z-* のトークン（数値を直書きしない）。領域の次の兄弟なので DOM 順でつまみが内容より前面に出る', () => {
+    expect(rules('.os-root')).toMatch(/z-index:\s*var\(--z-base\)/)
+    expect(css).not.toMatch(/z-index:\s*-?\d/)
+  })
+
   test('トラックは描かない（つまみだけ）。重ね要素はクリックを通し、つまみだけが当たる（出ていないときは当たらない）', () => {
     expect(rules('.os-root')).toMatch(/pointer-events:\s*none/)
     expect(rules('.os-thumb')).toMatch(/pointer-events:\s*none/)
