@@ -5,6 +5,7 @@ import { settings as msg } from '../../../../lib/messages'
 import { useLocalAiStore } from '../../../../stores/localAi'
 import { useSettingsStore } from '../../../../stores/settings'
 import { useUiStore } from '../../../../stores/ui'
+import BaseRadio from '../../../ui/BaseRadio.vue'
 import AILocalExternalSection from './AILocalExternalSection.vue'
 import AILocalManagedSection from './AILocalManagedSection.vue'
 
@@ -53,9 +54,9 @@ onMounted(() => {
     <div class="modes">
       <h4 :id="labelId" class="sub">{{ t.modeLabel }}</h4>
       <div class="radios" role="radiogroup" :aria-labelledby="labelId" data-testid="local-ai-mode">
-        <label class="radio">
-          <input
-            type="radio"
+        <!-- biome-ignore lint/a11y/noLabelWithoutControl: 中の BaseRadio の根は <input> だが、Biome はコンポーネントの中の入力を見つけられない -->
+        <label class="choice">
+          <BaseRadio
             name="local-ai-mode"
             value="managed"
             :checked="mode === 'managed'"
@@ -64,9 +65,9 @@ onMounted(() => {
           />
           <span>{{ t.modeManaged }}</span>
         </label>
-        <label class="radio">
-          <input
-            type="radio"
+        <!-- biome-ignore lint/a11y/noLabelWithoutControl: 中の BaseRadio の根は <input> だが、Biome はコンポーネントの中の入力を見つけられない -->
+        <label class="choice">
+          <BaseRadio
             name="local-ai-mode"
             value="external"
             :checked="mode === 'external'"
@@ -130,7 +131,7 @@ onMounted(() => {
   gap: var(--s-2);
 }
 
-.radio {
+.choice {
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -138,14 +139,6 @@ onMounted(() => {
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
   cursor: pointer;
-}
-
-.radio input {
-  flex: none;
-  margin: 0;
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
 }
 
 .error {

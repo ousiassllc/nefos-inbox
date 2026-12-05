@@ -52,7 +52,7 @@ describe('フォーカスは --accent の outline（--ring・--focus・box-shado
   // 離散コントロール 3px・offset 2px
   test.each([
     ['ui/BaseSwitch.vue', '.sw:focus-visible {'],
-    ['settings/ai/ChatGPTAccountRow.vue', '.radio:focus-visible {'],
+    ['ui/BaseRadio.vue', '.radio:focus-visible {'],
   ])('離散コントロール %s は 3px・offset 2px', (file, selector) => {
     const r = rule(file, selector)
     expect(r).toContain('outline: 3px solid var(--accent)')
