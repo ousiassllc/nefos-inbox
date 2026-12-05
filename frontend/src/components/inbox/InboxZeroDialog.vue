@@ -136,7 +136,7 @@ function onReviewOpen(open: boolean): void {
   padding: 0;
   list-style: none;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   overflow: hidden;
 }
 

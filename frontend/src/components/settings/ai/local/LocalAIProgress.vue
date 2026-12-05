@@ -61,7 +61,8 @@ const bytes = computed(() =>
 }
 
 .bar {
-  height: var(--s-2);
+  /* ガイドの進捗（O12）は 6px。6px のトークンは無い。 */
+  height: 6px;
   overflow: hidden;
   border-radius: var(--r-full);
   background: var(--accent-soft);

@@ -2,6 +2,7 @@
 import type { ChatGPTAccount } from '../../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
 import { settings as msg } from '../../../lib/messages'
 import BaseButton from '../../ui/BaseButton.vue'
+import BaseRadio from '../../ui/BaseRadio.vue'
 
 // ChatGPT アカウント 1 件の行（使うアカウントの選択・ログアウト・再ログイン・登録の削除）。状態は持たず、操作は親へ伝える。
 // busy は何かの操作の途中（ボタンを押せない）、radioDisabled はラジオを押せない状態（切り替えの途中は押せるままにしてフォーカスを保つ）。
@@ -11,10 +12,9 @@ defineEmits<{ select: []; logout: []; relogin: []; remove: [] }>()
 
 <template>
   <li class="account" :data-testid="`ai-chatgpt-account-${account.id}`">
+    <!-- biome-ignore lint/a11y/noLabelWithoutControl: 中の BaseRadio の根は <input> だが、Biome はコンポーネントの中の入力を見つけられない -->
     <label v-if="account.signedIn" class="pick">
-      <input
-        class="radio"
-        type="radio"
+      <BaseRadio
         name="chatgpt-account"
         :value="account.id"
         :checked="account.active"
@@ -82,46 +82,8 @@ defineEmits<{ select: []; logout: []; relogin: []; remove: [] }>()
   line-height: var(--line-height-sm);
 }
 
-/* ガイドのラジオ（O8）。ブラウザ標準にせず、外枠 --mute・18px・選択時は --accent 地に --bone の点・フォーカスは --accent の outline（3px・offset 2px）。無効は opacity .4（フォームの無効の値）。 */
-.radio {
-  appearance: none;
-  flex: none;
-  display: grid;
-  place-content: center;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  border: 1px solid var(--mute);
-  border-radius: var(--r-full);
-  background: var(--surface);
-  cursor: pointer;
-}
-
-.radio:checked {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.radio:checked::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-full);
-  background: var(--bone);
-}
-
-.radio:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.radio:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 /* ガイドのラジオの無効はラベルも --mute にする（opacity だけでは文字が ink のまま残る）。 */
-.pick:has(.radio:disabled) {
+.pick:has(input:disabled) {
   color: var(--mute);
 }
 

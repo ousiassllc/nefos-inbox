@@ -40,6 +40,7 @@
   position: absolute;
   left: 0;
   top: 0;
+  /* 領域の中でつまみを内容より上に重ねるだけの局所の積み順（--z-* のグローバルな層ではない）。.os-root は領域の次の兄弟なので、層の高さはこの親の中でしか効かない。 */
   z-index: 1;
   pointer-events: none;
   --os-thumb: color-mix(in srgb, var(--mute) 40%, transparent);

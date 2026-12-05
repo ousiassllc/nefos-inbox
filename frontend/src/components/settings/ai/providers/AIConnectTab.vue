@@ -124,7 +124,7 @@ async function disconnect(): Promise<void> {
   padding: 0;
   list-style: none;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   background: var(--surface);
 }
 
@@ -151,7 +151,7 @@ async function disconnect(): Promise<void> {
 
   .box > :deep(.prow) {
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-radius: var(--r-lg);
     background: var(--surface);
   }
 
