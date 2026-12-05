@@ -79,7 +79,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   min-height: 0;
-  padding: var(--s-6);
+  padding: var(--pad-card-sm);
   overflow-y: auto;
 }
 

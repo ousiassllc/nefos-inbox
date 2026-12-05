@@ -50,6 +50,7 @@ const ui = useUiStore()
 .text {
   display: flex;
   flex-direction: column;
+  gap: var(--list-title-caption-gap);
 }
 
 .title {
