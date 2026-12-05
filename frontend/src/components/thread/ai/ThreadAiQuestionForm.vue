@@ -68,7 +68,7 @@ watch(model, () => void nextTick(fit))
         role="status"
         data-testid="thread-ai-question-remaining"
       >
-        {{ msg.ai.question.remaining.before }}<span class="num">{{ remaining }}</span>{{ msg.ai.question.remaining.after }}
+        {{ msg.ai.question.remaining.before }}{{ remaining }}{{ msg.ai.question.remaining.after }}
       </span>
       <BaseButton size="sm" variant="primary" type="submit" :disabled="!canSubmit" data-testid="thread-ai-ask">
         {{ msg.ai.question.submit }}
@@ -139,10 +139,6 @@ watch(model, () => void nextTick(fit))
 .question-count {
   margin-left: auto;
   white-space: nowrap;
-}
-
-.question-count .num {
-  font-family: var(--font-mono);
 }
 
 .question-count.over {
