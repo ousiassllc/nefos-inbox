@@ -163,7 +163,7 @@ function onReviewOpen(open: boolean): void {
 .text {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--list-title-caption-gap);
   min-width: 0;
 }
 

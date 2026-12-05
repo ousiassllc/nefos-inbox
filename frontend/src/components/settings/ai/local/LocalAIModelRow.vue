@@ -87,7 +87,7 @@ const locked = computed(() => props.busy === true || props.job !== undefined)
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--list-title-caption-gap);
   min-width: 0;
 }
 
