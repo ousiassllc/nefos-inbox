@@ -15,7 +15,7 @@ const headingClasses: [string, string][] = [
   ['../components/settings/ai/AISettings.vue', 'heading'],
   ['../components/settings/oauth/OAuthClientForm.vue', 'title'],
   ['../components/thread/ai/ThreadAiPanel.vue', 'heading'],
-  ['../components/thread/ai/ThreadAiPanel.vue', 'mute-heading'],
+  ['../components/thread/ai/ThreadAiPanel.vue', 'turn-heading'],
   ['../components/thread/ThreadHeader.vue', 'subject'],
   ['../components/ui/BaseDialog.vue', 'dlg-title'],
 ]

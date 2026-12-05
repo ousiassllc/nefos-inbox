@@ -90,7 +90,7 @@ function ask(): void {
         </BaseButton>
       </div>
       <div v-for="(t, i) in store.turns" :key="i" class="turn" :data-role="t.role">
-        <h3 class="mute-heading">{{ t.role === 'user' ? msg.ai.questionHeading : msg.ai.answerHeading }}</h3>
+        <h3 class="turn-heading">{{ t.role === 'user' ? msg.ai.questionHeading : msg.ai.answerHeading }}</h3>
         <p class="text">{{ t.text }}</p>
       </div>
       <div v-if="asking" class="block-head">
@@ -173,12 +173,12 @@ function ask(): void {
   color: var(--ink);
 }
 
-.mute-heading {
+.turn-heading {
   margin: 0;
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
   font-weight: 600;
-  color: var(--mute);
+  color: var(--ink);
 }
 
 .turn {

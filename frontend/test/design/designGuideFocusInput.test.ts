@@ -119,12 +119,12 @@ describe('個別の値（#265・#285・#306）', () => {
     expect(r).not.toMatch(/border/)
   })
 
-  test('ThreadAiPanel の .mute-heading は sm・行間 sm・600・色は --mute のまま', () => {
-    const r = rule('thread/ai/ThreadAiPanel.vue', '.mute-heading {')
+  test('ThreadAiPanel の .turn-heading は sm・行間 sm・600・色は --ink', () => {
+    const r = rule('thread/ai/ThreadAiPanel.vue', '.turn-heading {')
     expect(r).toContain('font-size: var(--font-size-sm)')
     expect(r).toContain('line-height: var(--line-height-sm)')
     expect(r).toContain('font-weight: 600')
-    expect(r).toContain('color: var(--mute)')
+    expect(r).toContain('color: var(--ink)')
   })
 })
 
