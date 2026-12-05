@@ -29,14 +29,16 @@ onBeforeUnmount(stop)
 
 <template>
   <div class="managed" data-testid="local-ai-managed">
-    <p v-if="alerts.length > 0" class="alert" role="alert" data-testid="local-ai-alert">
-      <WarningCircle class="icon alert-icon" aria-hidden="true" />
-      <span class="alert-text">
-        <strong>{{ store.noSpacePull ? t.pullFailedHeading : t.failedHeading }}</strong>
-        <template v-for="m in alerts" :key="m"><br />{{ m }}</template>
-        <template v-if="store.noSpacePull"><br />{{ t.noSpacePullHint }}</template>
-      </span>
-    </p>
+    <Transition name="alert">
+      <p v-if="alerts.length > 0" class="alert" role="alert" data-testid="local-ai-alert">
+        <WarningCircle class="icon alert-icon" aria-hidden="true" />
+        <span class="alert-text">
+          <strong>{{ store.noSpacePull ? t.pullFailedHeading : t.failedHeading }}</strong>
+          <template v-for="m in alerts" :key="m"><br />{{ m }}</template>
+          <template v-if="store.noSpacePull"><br />{{ t.noSpacePullHint }}</template>
+        </span>
+      </p>
+    </Transition>
     <div v-if="!status">
       <p v-if="!store.error" class="loading" role="status">{{ t.statusLoading }}</p>
       <div v-else class="actions">
@@ -129,5 +131,13 @@ onBeforeUnmount(stop)
 .alert-text {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.alert-enter-active {
+  animation: ui-fade-in var(--motion-fade-in) var(--ease-out);
+}
+
+.alert-leave-active {
+  animation: ui-fade-out var(--motion-fade-out) var(--ease-in) forwards;
 }
 </style>
