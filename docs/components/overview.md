@@ -690,7 +690,7 @@ Gmail 互換の単独キー。**入力要素（`input`／`textarea`／`contented
 | スピナーの回転周期 | 0.9s linear（`#spinner`）。reduced-motion では回転を止め、アークは残す | `Spinner` は 0.9s linear。reduced-motion は `animation: none`（[§3.3](#33-基本部品componentsui)）。hitomado#286 の本文の 0.8s は、ガイドが 0.9s と決めたので 0.9s のまま | 既存 |
 | 一覧・ペイン全体の読み込み | 領域の中央にスピナー単体。2 秒以上かかるときは下に「読み込み中…」を xs `--mute` で添える | `ThreadList`・`DraftList` は初回読み込み（項目が 0 件のとき）に領域の中央へ `Spinner` 単体を出す。再読み込みでは一覧を残す。2 秒後の「読み込み中…」は**まだ無い** | スピナー単体は既存。2 秒後の文言は残り（`ThreadList.vue`・`DraftList.vue` を #380 も触るため、コンフリクトを避けて見送った） |
 | 全幅バナーの出入り | アニメーションなし（すぐ出す・すぐ消す） | `BannerStack` は `v-if` だけで `Transition` を使わない | 既存（記述は追加） |
-| 入力下の文字数カウンタ | xs・`--mute`・数字は Mono・超過は `--danger`・`role="status"` | `AiDraftInstruction` の `.instruction-foot`／`.instruction-count`、`ThreadAiQuestionForm` の `.question-count` がどちらも xs・`--mute`・`.num` は `--font-mono`・`.over` は `--danger`・`role="status"` | 既存 |
+| 入力下の文字数カウンタ | xs・`--mute`・数字は文中の数字なので sans（Mono にしない）・超過は `--danger`・`role="status"` | `AiDraftInstruction` の `.instruction-foot`／`.instruction-count`、`ThreadAiQuestionForm` の `.question-count` がどちらも xs・`--mute`・数字は本文と同じ sans（`.num` は持たない）・`.over` は `--danger`・`role="status"` | 既存 |
 
 ##### #287 オーバーレイ
 
