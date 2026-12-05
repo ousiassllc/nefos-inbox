@@ -3,9 +3,10 @@ import { computed } from 'vue'
 import type { LocalAIJob } from '../../../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
 import { gbNumber, percentOf } from '../../../../lib/localAi/format'
 import { settings as msg } from '../../../../lib/messages'
+import Spinner from '../../../ui/Spinner.vue'
 
 // ローカルAIのジョブ（導入・モデルの取得）の進み。段階の名前＋進捗バー（%・「1.2 / 1.6 GB」）。バイト数が分からない段階（照合・展開など）は
-// 不定の進捗（値なし）にする。色だけに頼らず、数字でも伝える。
+// バーを出さず、段階の名前とインラインの Spinner だけにする（不定の進捗のバーはガイドに無い）。色だけに頼らず、数字でも伝える。
 const props = defineProps<{ job: LocalAIJob }>()
 const t = msg.ai.local
 
@@ -22,18 +23,19 @@ const bytes = computed(() =>
   <div class="progress" data-testid="local-ai-progress">
     <div class="line">
       <span class="stage">{{ stage }}</span>
+      <Spinner v-if="percent === undefined" />
       <span v-if="percent !== undefined" class="figures">{{ t.progressPercent(percent) }}<template v-if="bytes">（{{ bytes }}）</template></span>
     </div>
     <div
+      v-if="percent !== undefined"
       class="bar"
-      :class="{ indeterminate: percent === undefined }"
       role="progressbar"
       aria-valuemin="0"
       aria-valuemax="100"
       :aria-valuenow="percent"
       :aria-label="t.progressLabel(stage)"
     >
-      <div class="fill" :style="{ width: `${percent ?? 0}%` }" />
+      <div class="fill" :style="{ width: `${percent}%` }" />
     </div>
   </div>
 </template>
@@ -49,6 +51,7 @@ const bytes = computed(() =>
 .line {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: var(--s-2);
   font-size: var(--font-size-sm);
