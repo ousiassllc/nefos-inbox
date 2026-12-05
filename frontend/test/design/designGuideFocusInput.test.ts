@@ -30,6 +30,8 @@ describe('フォーカスは --accent の outline（--ring・--focus・box-shado
     ['compose/ai/AiDraftInstruction.vue', '.instruction-input:focus-visible {'],
     ['thread/ai/ThreadAiQuestionForm.vue', '.question-input:focus-visible {'],
     ['account/AddAccountDialog.vue', '.text:focus-visible {'],
+    // 本文（contenteditable）にフォーカスがあるときだけ。ツールバーのボタンでは変えない（#521）
+    ['compose/RichTextEditor.vue', '.rte:has(:deep(.editor-content:focus-visible)) {'],
   ])('入力系 %s は 2px・offset -1px', (file, selector) => {
     const r = rule(file, selector)
     expect(r).toContain('border-color: var(--accent)')
@@ -39,11 +41,8 @@ describe('フォーカスは --accent の outline（--ring・--focus・box-shado
     expect(r).not.toContain('outline: none')
   })
 
-  // 本文エディタは太いリングを出さず、1px の枠線の色を --accent に変えるだけ（:focus-visible のときだけ）
-  test('本文エディタの外枠は :focus-visible のとき、枠線（1px のまま）の色だけ --accent にする', () => {
-    const r = rule('compose/RichTextEditor.vue', '.rte:has(:focus-visible) {')
-    expect(r).toContain('border-color: var(--accent)')
-    expect(r).not.toMatch(/outline|box-shadow|border-width|border:/)
+  // 外枠は 1px のまま（太さは変えず、リングは outline で足す）。:focus-within は使わない
+  test('本文エディタの外枠は 1px のままで、:focus-within を使わない', () => {
     expect(rule('compose/RichTextEditor.vue', '.rte {')).toContain(
       'border: 1px solid var(--border)',
     )

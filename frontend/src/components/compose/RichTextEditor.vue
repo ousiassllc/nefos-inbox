@@ -158,8 +158,11 @@ onBeforeUnmount(() => editor.value?.destroy())
   color: var(--ink);
 }
 
-.rte:has(:focus-visible) {
+/* 本文（contenteditable）にフォーカスがあるときだけ。ツールバーのボタンのフォーカスは各ボタンのリングに任せる。宛先欄（RecipientField）と同じ入力系の 2px リング。 */
+.rte:has(:deep(.editor-content:focus-visible)) {
   border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 
 .rte-disabled {
