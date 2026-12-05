@@ -53,14 +53,35 @@ jobs:
   build:
     needs: [version, ci]
     runs-on: windows-latest
+    # コード署名（Azure Artifact Signing）の設定値は環境 release の Variables に置く（NF-D02）。
+    # Azure 側のフェデレーション資格情報は、この環境からの OIDC トークンだけを信頼する
+    environment: release
+    permissions:
+      contents: read
+      # GitHub の OIDC トークンで Azure に入る（パスワード・シークレットは持たない）
+      id-token: write
+    env:
+      # 証明書プロファイル名が環境 release に設定されているときだけ署名する（未設定なら従来どおり署名なし）
+      SIGN: ${{ vars.ARTIFACT_SIGNING_PROFILE != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Azure login (OIDC, for code signing)
+        if: env.SIGN == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
       - name: Build the installer (version is injected from the tag)
         uses: ./.github/actions/build-installer
         with:
           version: ${{ needs.version.outputs.tag }}
+          sign: ${{ env.SIGN }}
+          signing-endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          signing-profile: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
       - name: Collect the installer
         shell: pwsh
         env:
