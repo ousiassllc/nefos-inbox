@@ -199,7 +199,7 @@ const busy = computed(() => compose.sending || compose.preview !== undefined)
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  color: var(--mute);
+  color: var(--compose-mute, var(--mute));
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
 }
