@@ -118,6 +118,16 @@ describe('ローカルAI（managed）の状態ごとの表示（#458）', () => 
     expect(tid(w, 'local-ai-not-installed').exists()).toBe(true)
   })
 
+  test('バイト数が分からない段階（照合中）: バーは出さず、段階名とスピナーだけを出す', async () => {
+    const w = await open(
+      status({ job: { kind: 'install', stage: 'verify', completedBytes: 0, totalBytes: 0 } }),
+    )
+    const progress = tid(w, 'local-ai-progress')
+    expect(progress.text()).toContain('照合中')
+    expect(progress.find('.spinner').exists()).toBe(true)
+    expect(progress.find('[role="progressbar"]').exists()).toBe(false)
+  })
+
   test('導入済み: 起動中／停止中・「停止」（起動中だけ）・モデルの一覧（取得済みバッジ・取得・削除）', async () => {
     const w = await open(installedStatus(['gemma4:e4b'], { running: true }))
     expect(tid(w, 'local-ai-running').text()).toBe('起動中')

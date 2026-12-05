@@ -91,6 +91,13 @@ withDefaults(
   color: var(--bone);
 }
 
+/* 主ボタンは地が --accent なので、スピナーは文字色（--bone）で描く（BaseButton の .btn-primary .spinner と同じ。既定の --accent だと溶ける）。Spinner は呼び出し側がスロットへ入れるので :slotted で当てる */
+.icon-btn-primary :slotted(.spinner) {
+  color: var(--bone);
+  border-color: color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+}
+
 .icon-btn-primary:hover:not(:disabled):not([aria-disabled='true']) {
   background: color-mix(in srgb, var(--accent) 85%, var(--bone));
 }
