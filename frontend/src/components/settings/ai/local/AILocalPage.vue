@@ -132,7 +132,7 @@ onMounted(() => {
 
 .radio {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--s-2);
   min-height: var(--control-h);
   font-size: var(--font-size-sm);
@@ -145,7 +145,6 @@ onMounted(() => {
   margin: 0;
   width: 16px;
   height: 16px;
-  margin-top: 2px;
   accent-color: var(--accent);
 }
 
