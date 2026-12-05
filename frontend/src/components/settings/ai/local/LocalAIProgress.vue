@@ -57,7 +57,7 @@ const bytes = computed(() =>
 
 .figures {
   color: var(--mute);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
 }
 
 .bar {
@@ -72,12 +72,5 @@ const bytes = computed(() =>
   height: 100%;
   border-radius: var(--r-full);
   background: var(--accent);
-  transition: width var(--motion-fade-in) var(--ease-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fill {
-    transition: none;
-  }
 }
 </style>
