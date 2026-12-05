@@ -145,7 +145,7 @@ function fix(provider: string): void {
   padding: 0;
   list-style: none;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   background: var(--surface);
 }
 
@@ -188,7 +188,7 @@ function fix(provider: string): void {
 
   .box > :deep(*) {
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-radius: var(--r-lg);
     background: var(--surface);
   }
 
