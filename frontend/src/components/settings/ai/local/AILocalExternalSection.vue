@@ -119,6 +119,7 @@ async function test(): Promise<void> {
         :error="errors.baseUrl"
         @enter="save"
       />
+      <p class="rule">{{ t.baseUrlRule }}</p>
       <div class="actions">
         <BaseButton variant="secondary" :loading="testing" data-testid="local-ai-test" @click="test">{{ t.test }}</BaseButton>
         <BaseButton variant="primary" :disabled="!dirty" :loading="busy === 'baseUrl'" data-testid="local-ai-base-url-save" @click="save">
@@ -173,6 +174,13 @@ async function test(): Promise<void> {
 
 .intro {
   margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+
+.rule {
+  margin: 0;
+  color: var(--ink);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
 }

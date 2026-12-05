@@ -141,7 +141,7 @@ function saveManual(provider: string): void {
         <p v-if="choices.loading" class="note" role="status">{{ t.loading }}</p>
         <template v-for="m in choices.manual" :key="m.provider">
           <!-- ローカルAI（managed）が未導入のとき: 手入力ではなく、つなぎ先での導入を案内する（#458）。 -->
-          <p v-if="m.reason === 'not_installed'" class="note" role="status" :data-testid="`ai-feature-not-installed-${feature}`">
+          <p v-if="m.reason === 'not_installed'" class="note note-ink" role="status" :data-testid="`ai-feature-not-installed-${feature}`">
             {{ m.message ?? msg.ai.local.notInstalledNote }}
           </p>
           <form
@@ -257,6 +257,11 @@ function saveManual(provider: string): void {
 
 .note {
   color: var(--mute);
+}
+
+/* 複数文の案内は --mute ではなく --ink で出す */
+.note-ink {
+  color: var(--ink);
 }
 
 .error {

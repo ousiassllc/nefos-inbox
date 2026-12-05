@@ -78,8 +78,8 @@ export const settingsLocalAi = {
     'すでに動いている Ollama や LM Studio などのサーバーにつなぎます。Base URL を保存すると使えるようになります。',
   baseUrl: 'Base URL',
   baseUrlPlaceholder: 'http://localhost:11434/v1',
-  baseUrlHint:
-    'Ollama は http://localhost:11434/v1、LM Studio は http://localhost:1234/v1 です。https の別ホスト、または localhost・127.0.0.1・::1 の http だけ使えます。',
+  baseUrlHint: 'Ollama は http://localhost:11434/v1、LM Studio は http://localhost:1234/v1 です。',
+  baseUrlRule: 'https の別ホスト、または localhost・127.0.0.1・::1 の http だけ使えます。',
   baseUrlSave: '保存',
   baseUrlSaved: 'Base URL を保存しました。',
   baseUrlRequired: 'Base URL を入力してください。',
@@ -94,7 +94,6 @@ export const settingsLocalAi = {
   externalRemoteNote:
     '送信先がこの PC の外のため、メールの内容がそのサーバーへ送られます。下で送信への同意が必要です。',
   apiKeyHeading: 'API キー（任意）',
-  apiKeyOptional:
-    'API キーは任意です。認証が要るサーバー（外のホストなど）につなぐときだけ登録します。',
+  apiKeyOptional: '認証が要るサーバー（外のホストなど）につなぐときだけ、API キーを登録します。',
   destinationUnset: 'まだ設定していません',
 } as const
