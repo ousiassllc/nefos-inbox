@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import type { ThreadSummary } from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
 import BaseButton from '../ui/BaseButton.vue'
+import Spinner from '../ui/Spinner.vue'
 import ThreadList from './ThreadList.vue'
 
 setActivePinia(createPinia())
@@ -127,5 +128,33 @@ describe('ThreadList の listbox 構造（#337）', () => {
     await nextTick()
     await w.findAll('[role="option"]')[1].trigger('click')
     expect(w.emitted('open')?.[0]).toEqual([{ accountId: 'a1', threadId: 't1' }])
+  })
+})
+
+// #540: すでに行が出ている状態の再取得（検索・タブ切替など）でも、待ち表示（Spinner）を出す。
+describe('ThreadList の再取得中の待ち表示（#540）', () => {
+  const items = Array.from({ length: 3 }, (_, i) => ({ ...thread, threadId: `t${i}` }))
+  const props = {
+    items,
+    checkedKeys: [],
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    emptyText: '空',
+  }
+
+  test('行があって loading のあいだは Spinner が出て、行は残る', async () => {
+    const w = mount(ThreadList, { props })
+    expect(w.findComponent(Spinner).exists()).toBe(false)
+    await w.setProps({ loading: true })
+    expect(w.findComponent(Spinner).exists()).toBe(true)
+    expect(w.find('[role="listbox"]').exists()).toBe(true)
+    await w.setProps({ loading: false })
+    expect(w.findComponent(Spinner).exists()).toBe(false)
+  })
+
+  test('0 件の初回読み込みは Spinner が 1 つだけ（二重にしない）', () => {
+    const w = mount(ThreadList, { props: { ...props, items: [], loading: true } })
+    expect(w.findAllComponents(Spinner)).toHaveLength(1)
   })
 })

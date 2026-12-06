@@ -209,16 +209,16 @@ export const useInboxStore = defineStore('inbox', () => {
     }
   }
 
-  /** 手動更新: 差分同期を今すぐ実行して再取得する。 */
+  /** 手動更新: 差分同期を今すぐ実行して再取得する。一覧の再取得が終わるまで refreshing を保つ（待ち表示を同期の終了で消さない）。 */
   async function refresh(): Promise<void> {
     if (refreshing.value) return
     refreshing.value = true
     try {
       await refreshAccounts(filter.value.accountIds, api, accounts, ui, () => void refresh())
+      await load()
     } finally {
       refreshing.value = false
     }
-    await load()
   }
 
   async function runSearch(q: string): Promise<void> {
