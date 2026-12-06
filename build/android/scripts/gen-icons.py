@@ -10,11 +10,10 @@
 PIXEL_DIFF を超えた画素の割合が OVER_RATIO_MAX 以下なら合格。平均も割合も、数える画素は「どちらかの PNG が透明でない画素」（絵の領域）だけ
 （キャンバス全体で割ると、透明な余白が大きい前景でリングの一部が消えても薄まって通る）。どちらかを超えたら、ファイル名・平均差・はみ出た割合を出して失敗。
 
-入力は build/android/icons/ic_launcher_{foreground,monochrome}.svg と build/appicon.png（角丸の四角の切り抜きの形だけを使う）。
-mipmap の絵は前景の SVG そのもの（古いランチャーアイコンは画像全体がアイコンになるので、アダプティブの見えている中央 72dp を、
-前景の xxxhdpi の描画から切り出して Bone の地に敷き、各密度へ縮める）。
+入力は build/android/icons/ic_launcher_{foreground,monochrome}.svg（前景はボーン #f5f5f4、モノクロは黒一色。どちらも枠は無い）と build/appicon.png（共通の枠つきの 1024px マスター。影なし）。
+mipmap の絵はマスターそのもの（古いランチャーアイコンは画像全体がアイコンになる。角丸 23.5%・地 #1c1c1a の枠ごと、各密度へ Lanczos で縮める。丸はマスターの中心の円で切り抜く）。
 出力は build/android/app/src/main/res/ の drawable-*dpi/ic_launcher_{foreground,monochrome}.png（108dp のキャンバス）と
-mipmap-*dpi/ic_launcher{,_round}.png（48dp。丸は円の切り抜き）。
+mipmap-*dpi/ic_launcher{,_round}.png（48dp）。
 
 SVG の描画は Chrome（headless）。Pillow（版は build/android/scripts/gen-icons.requirements.txt）で、
 mipmap の縮小（Lanczos）と切り抜きをする。Chrome は環境変数 CHROME か、PATH の google-chrome・chromium などを使う。
@@ -41,10 +40,6 @@ DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 # 前景・モノクロのキャンバスは 108dp、mipmap のタイルは 48dp。
 ADAPTIVE_DP = 108
 TILE_DP = 48
-# mipmap は、前景の xxxhdpi の描画から中央 72dp を切り出して、各密度へ縮める。
-MIPMAP_CROP_DP = 72
-# mipmap の地（values/colors.xml の ic_launcher_background）。
-BONE = (245, 245, 244, 255)
 
 # --check の合格のしきい値（docs/environment/android.md §6.2 にも書く）。
 # 絵の領域（どちらかの PNG が透明でない画素）での、全チャンネル（RGBA）の差の平均がこの値以下であること。
@@ -96,20 +91,12 @@ def build_all(chrome: str, out_res: Path) -> None:
             dest.parent.mkdir(parents=True, exist_ok=True)
             render_svg(chrome, ICONS / f"ic_launcher_{layer}.svg", round(ADAPTIVE_DP * k), dest)
 
-    # 前景の xxxhdpi は上で書き出したものをそのまま使う（描画をもう一度しない。切り出しの位置がずれると 1 画素の誤差が出る）。
-    full = Image.open(out_res / "drawable-xxxhdpi" / "ic_launcher_foreground.png").convert("RGBA")
-    margin = round((ADAPTIVE_DP - MIPMAP_CROP_DP) / 2 * DENSITIES["xxxhdpi"])
-    art = full.crop((margin, margin, full.width - margin, full.height - margin))
-    tile = Image.new("RGBA", art.size, BONE)
-    tile.alpha_composite(art)
-    tile = tile.convert("RGB")
-    shape = Image.open(APPICON).convert("RGBA").getchannel("A")
+    # 古いランチャーアイコンは、1024px のマスター（共通の枠つき）から各密度へ縮める。
+    master = Image.open(APPICON).convert("RGBA")
     for density, k in DENSITIES.items():
         size = round(TILE_DP * k)
-        body = tile.resize((size, size), Image.LANCZOS)
-        square = body.convert("RGBA")
-        square.putalpha(shape.resize((size, size), Image.LANCZOS))
-        circle = body.convert("RGBA")
+        square = master.resize((size, size), Image.LANCZOS)
+        circle = square.copy()
         mask = Image.new("L", (size, size), 0)
         ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
         circle.putalpha(mask)

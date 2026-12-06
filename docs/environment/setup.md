@@ -266,7 +266,7 @@ CI では確かめられない項目（実アプリが起動中の上書き拒�
 | 署名 | ad-hoc（`codesign --force --deep --sign -`）だけ。Developer ID の署名・公証はしない。ダウンロードした zip から出した `.app` は Gatekeeper の警告が出る（README に回避手順: 右クリック → 開く／`xattr -dr com.apple.quarantine`） |
 | 検査 | `.github/actions/build-macos` が、`plutil -lint`、`Info.plist` の版・バンドル ID、`lipo -archs`（`arm64`／`x86_64`）、`go version -m` の `main.version`、zip を展開し直した `.app` の `codesign --verify`（`Signature=adhoc`）を確認する。`arm64` は起動して 10 秒生きていることも確認する |
 | 更新 | アプリは新しい版のリンクを出すだけ（自動アップデートは Windows のみ）。データは `~/Library/Application Support/Nefos Inbox/`、資格情報はキーチェーン |
-| アイコン | `build/darwin/icons.icns`（PNG 圧縮の ICNS。16〜1024px、@2x を含む）と、作り直し用の `build/darwin/icons.iconset/`（同じ PNG。macOS では `iconutil -c icns` で作り直せる）は、ロゴ v5c の素材（#379）をそのままコミットしている。`build/appicon.png`（1024px。Wails の `wails3 generate icons` の入力）・`build/windows/icon.ico` も同じ素材で、`wails3 generate icons` で作り直すと素材（プリズム入りの 1024px と、小さいサイズごとに整えた絵）と変わるので、ロゴが変わるとき以外は作り直さない |
+| アイコン | `build/darwin/icons.icns`（PNG 圧縮の ICNS。16〜1024px、@2x を含む）と、作り直し用の `build/darwin/icons.iconset/`（同じ PNG。macOS では `iconutil -c icns` で作り直せる）は、ロゴ v5c を Ousiass 共通の枠（円弧の角丸 23.5%・地 `#1c1c1a`。影は焼かない）に載せた素材（#379・#542）を加工せずそのままコミットしている。`build/appicon.png`（1024px。Wails の `wails3 generate icons` の入力）・`build/windows/icon.ico`（16〜256px。16・32px は小さいサイズ用に書き出した絵）も同じ素材で、`wails3 generate icons` で作り直すと素材（プリズム入りの 1024px と、小さいサイズごとに整えた絵）と変わるので、ロゴや枠が変わるとき以外は作り直さない |
 
 ## 5. Lint
 
