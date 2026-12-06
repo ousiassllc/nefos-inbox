@@ -102,7 +102,8 @@ function onKeydown(ev: KeyboardEvent): void {
   <!-- 枠（.frame）の中に、スクロール領域（.list）を置く。.list の中に、option だけを持つ listbox（.inner）と、その外の兄弟として読み込み中・空表示・「さらに読み込む」を置く（listbox の子は option だけ）。フォーカスリングはスクロールしない .frame の ::after に描く -->
   <div class="frame">
     <div ref="scroller" v-overlay-scroll="{ fade: 'var(--surface)' }" class="list">
-      <div v-if="loading && items.length === 0" class="state"><Spinner /></div>
+      <!-- 読み込み中は古い一覧を隠し、中央に Spinner だけを出す（0 件の初回も、行があっての再取得も同じ） -->
+      <div v-if="loading" class="state"><Spinner /></div>
       <div v-else-if="items.length === 0" class="state">
         <EmptyState>
           <template #icon><Mail class="icon icon-lg" /></template>
@@ -119,7 +120,6 @@ function onKeydown(ev: KeyboardEvent): void {
         tabindex="0"
         aria-multiselectable="true"
         :aria-label="common.list.label"
-        :aria-busy="loading"
         :aria-activedescendant="activeDescendant"
         :style="{ height: `${totalSize}px` }"
         @keydown="onKeydown"

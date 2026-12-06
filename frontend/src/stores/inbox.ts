@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import * as AppService from '../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/appservice'
 import type {
   InboxFilter,
-  ThreadPage,
   ThreadSummary,
 } from '../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
 import * as InboxService from '../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/inboxservice'
@@ -16,12 +15,12 @@ import * as views from '../lib/inboxViews'
 import { useAccountsStore } from './accounts'
 import { makeApi } from './apiCall'
 import { type Failure, toFailures } from './inboxFailures'
+import { fetchPageOf } from './inboxFetch'
 import { watchRemovedAccounts } from './inboxFilterSync'
 import { useInboxMutations } from './inboxMutations'
 import { useInboxSelection } from './inboxSelection'
 import { useUiStore } from './ui'
 
-const PAGE_SIZE = 50
 /** 行が 0 件のページが続いても、1 回の操作（起動・フィルタ変更・続きの読み込み）で自動的に辿る最大ページ数。超えたら止め、続きは「さらに読み込む」で利用者が読む */
 const MAX_AUTO_EMPTY_PAGES = 3
 
@@ -45,6 +44,7 @@ export const useInboxStore = defineStore('inbox', () => {
   const loading = ref(false)
   const loadingMore = ref(false)
   const refreshing = ref(false)
+  const quietLoad = ref(false) // 進行中の load が静かな再取得か（load の開始で決まる）
   const failures = ref<Failure[]>([])
 
   let started = false
@@ -59,6 +59,8 @@ export const useInboxStore = defineStore('inbox', () => {
   const pendingRemoval = new Set<string>()
 
   const selection = useInboxSelection(items)
+  /** 一覧を隠して中央に Spinner を出す間。静かな再取得と reloadHead は含めず、手動更新は同期から再取得の終わりまで */
+  const listBusy = computed(() => (loading.value && !quietLoad.value) || refreshing.value)
   const hasMore = computed(() => nextCursor.value !== undefined && nextCursor.value !== '')
 
   const api = makeApi(ui, accounts.markNeedsReauth)
@@ -75,7 +77,10 @@ export const useInboxStore = defineStore('inbox', () => {
     api,
     ui,
     afterRemoval: selection.afterRemoval,
-    reload: () => void (mode.value === 'inbox' && view.value !== 'inbox' ? load() : reloadHead()),
+    reload: () =>
+      void (mode.value === 'inbox' && view.value !== 'inbox'
+        ? load({ quiet: true })
+        : reloadHead()),
   })
 
   function applyFailures(fs: Failure[]): void {
@@ -86,17 +91,8 @@ export const useInboxStore = defineStore('inbox', () => {
     }
   }
 
-  async function fetchPage(cursor?: string): Promise<ThreadPage> {
-    const base = { accountIds: [...filter.value.accountIds], limit: PAGE_SIZE, cursor }
-    if (mode.value === 'search') return api(InboxService.Search({ q: searchQuery.value, ...base }))
-    const other = await views.fetchViewPage(view.value, filter.value.unreadOnly, (q, inSpam) =>
-      api(InboxService.Search({ q, inSpam, ...base })),
-    )
-    if (other) return other
-    return api(
-      InboxService.ListInbox({ unreadOnly: filter.value.unreadOnly, tab: tab.value, ...base }),
-    )
-  }
+  const fetchPage = (cursor?: string) =>
+    fetchPageOf(api, cursor, { mode, searchQuery, view, tab, filter })
 
   async function fetchUnreadCounts(): Promise<void> {
     const seq = ++countsSeq
@@ -109,10 +105,11 @@ export const useInboxStore = defineStore('inbox', () => {
     }
   }
 
-  /** 先頭から読み直す（フィルタ変更・検索・初回）。0 件でも、失敗があるときは続きを自動で投げ足さない（利用上限に重ねて当たらない）。 */
-  async function load(): Promise<void> {
+  /** 先頭から読み直す（フィルタ変更・検索・初回）。0 件でも、失敗があるときは続きを自動で投げ足さない（利用上限に重ねて当たらない）。`quiet` は操作の後始末で、一覧を隠さず入れ替える。 */
+  async function load(opts?: { quiet?: boolean }): Promise<void> {
     const gen = ++generation
     const key = viewKey()
+    quietLoad.value = opts?.quiet === true
     loading.value = true
     loadingMore.value = false // 進行中の loadMore は破棄される（その finally は世代違いで触らない）
     try {
@@ -209,16 +206,16 @@ export const useInboxStore = defineStore('inbox', () => {
     }
   }
 
-  /** 手動更新: 差分同期を今すぐ実行して再取得する。 */
+  /** 手動更新: 差分同期を今すぐ実行して再取得する。一覧の再取得が終わるまで refreshing を保つ（待ち表示を同期の終了で消さない）。 */
   async function refresh(): Promise<void> {
     if (refreshing.value) return
     refreshing.value = true
     try {
       await refreshAccounts(filter.value.accountIds, api, accounts, ui, () => void refresh())
+      await load()
     } finally {
       refreshing.value = false
     }
-    await load()
   }
 
   async function runSearch(q: string): Promise<void> {
@@ -309,6 +306,7 @@ export const useInboxStore = defineStore('inbox', () => {
     loading,
     loadingMore,
     refreshing,
+    listBusy,
     failures,
     hasMore,
     ...selection,

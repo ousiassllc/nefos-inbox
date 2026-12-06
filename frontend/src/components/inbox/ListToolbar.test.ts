@@ -26,13 +26,14 @@ function mountToolbar(
 }
 
 describe('ListToolbar の更新ボタン（#234）', () => {
-  test('更新中は押せず、aria-busy でスピナーを出す（disabled の opacity は掛けない）', async () => {
+  test('更新中は押せず、aria-busy を付ける。スピナーは出さない（待ち表示は一覧の中央の 1 つだけ。#540）', async () => {
     const w = mountToolbar(false)
     await w.setProps({ refreshing: true })
     const btn = w.get('button[aria-label="更新"]')
     expect(btn.attributes('disabled')).toBeDefined()
     expect(btn.attributes('aria-busy')).toBe('true')
-    expect(btn.find('[role="status"]').exists()).toBe(true)
+    expect(btn.find('[role="status"]').exists()).toBe(false)
+    expect(w.find('[role="status"]').exists()).toBe(false)
     w.unmount()
   })
 })

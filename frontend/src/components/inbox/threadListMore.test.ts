@@ -4,7 +4,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import type { ThreadSummary } from '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app/dto'
 import BaseButton from '../ui/BaseButton.vue'
+import Spinner from '../ui/Spinner.vue'
 import ThreadList from './ThreadList.vue'
+import ThreadRow from './ThreadRow.vue'
 
 setActivePinia(createPinia())
 
@@ -127,5 +129,38 @@ describe('ThreadList の listbox 構造（#337）', () => {
     await nextTick()
     await w.findAll('[role="option"]')[1].trigger('click')
     expect(w.emitted('open')?.[0]).toEqual([{ accountId: 'a1', threadId: 't1' }])
+  })
+})
+
+// #540: 再取得中は古い一覧を隠し、一覧の真ん中に Spinner だけを出す（0 件の初回と同じ）。
+describe('ThreadList の読み込み中の待ち表示（#540）', () => {
+  const items = Array.from({ length: 3 }, (_, i) => ({ ...thread, threadId: `t${i}` }))
+  const props = {
+    items,
+    checkedKeys: [],
+    loading: false,
+    hasMore: true,
+    loadingMore: false,
+    emptyText: '空',
+  }
+
+  test('行があって loading のあいだは、行を隠して Spinner だけを 1 つ出す', async () => {
+    const w = mount(ThreadList, { props })
+    expect(w.findComponent(Spinner).exists()).toBe(false)
+    expect(w.find('[role="listbox"]').exists()).toBe(true)
+    await w.setProps({ loading: true })
+    expect(w.findAllComponents(Spinner)).toHaveLength(1)
+    expect(w.find('.list .state').findComponent(Spinner).exists()).toBe(true)
+    expect(w.find('[role="listbox"]').exists()).toBe(false)
+    expect(w.findAllComponents(ThreadRow)).toHaveLength(0)
+    expect(w.findAllComponents(BaseButton)).toHaveLength(0)
+    await w.setProps({ loading: false })
+    expect(w.findComponent(Spinner).exists()).toBe(false)
+    expect(w.find('[role="listbox"]').exists()).toBe(true)
+  })
+
+  test('0 件の初回読み込みも Spinner が 1 つだけ（二重にしない）', () => {
+    const w = mount(ThreadList, { props: { ...props, items: [], loading: true } })
+    expect(w.findAllComponents(Spinner)).toHaveLength(1)
   })
 })
