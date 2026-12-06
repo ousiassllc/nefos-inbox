@@ -30,7 +30,7 @@ const locked = computed(() => props.busy === true || props.job !== undefined)
   <li class="mrow" :data-testid="`local-ai-model-${model.name}`" :data-installed="model.installed">
     <div class="meta">
       <div class="mname">
-        <span class="name">{{ model.displayName }}</span>
+        <span>{{ model.displayName }}</span>
         <AIStatusChip v-if="model.installed" kind="ok" data-testid="local-ai-model-installed">{{ t.modelInstalled }}</AIStatusChip>
       </div>
       <p class="desc">{{ model.description }}</p>
@@ -87,7 +87,7 @@ const locked = computed(() => props.busy === true || props.job !== undefined)
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--list-title-caption-gap);
   min-width: 0;
 }
 
@@ -98,10 +98,6 @@ const locked = computed(() => props.busy === true || props.job !== undefined)
   gap: var(--s-2);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
-}
-
-.name {
-  font-weight: 600;
 }
 
 .desc,

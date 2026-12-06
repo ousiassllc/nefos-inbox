@@ -123,7 +123,7 @@ describe('ThreadPane の AI パネル（F-17・F-18）', () => {
     await flushPromises()
     const conv = w.get(tid('thread-ai-conversation'))
     expect(w.find(tid('thread-ai-summary')).exists()).toBe(false)
-    expect(conv.findAll('h3.mute-heading')).toHaveLength(2)
+    expect(conv.findAll('h3.turn-heading')).toHaveLength(2)
     expect(conv.find('h4').exists()).toBe(false)
   })
 

@@ -48,7 +48,6 @@ const initial = computed(() => TILES[props.id])
   background: var(--accent-soft);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-weight: 600;
   font-size: var(--font-size-base);
   line-height: 1;
 }

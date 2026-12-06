@@ -30,6 +30,8 @@ describe('フォーカスは --accent の outline（--ring・--focus・box-shado
     ['compose/ai/AiDraftInstruction.vue', '.instruction-input:focus-visible {'],
     ['thread/ai/ThreadAiQuestionForm.vue', '.question-input:focus-visible {'],
     ['account/AddAccountDialog.vue', '.text:focus-visible {'],
+    // 本文（contenteditable）にフォーカスがあるときだけ。ツールバーのボタンでは変えない（#521）
+    ['compose/RichTextEditor.vue', '.rte:has(:deep(.editor-content:focus-visible)) {'],
   ])('入力系 %s は 2px・offset -1px', (file, selector) => {
     const r = rule(file, selector)
     expect(r).toContain('border-color: var(--accent)')
@@ -39,11 +41,8 @@ describe('フォーカスは --accent の outline（--ring・--focus・box-shado
     expect(r).not.toContain('outline: none')
   })
 
-  // 本文エディタは太いリングを出さず、1px の枠線の色を --accent に変えるだけ（:focus-visible のときだけ）
-  test('本文エディタの外枠は :focus-visible のとき、枠線（1px のまま）の色だけ --accent にする', () => {
-    const r = rule('compose/RichTextEditor.vue', '.rte:has(:focus-visible) {')
-    expect(r).toContain('border-color: var(--accent)')
-    expect(r).not.toMatch(/outline|box-shadow|border-width|border:/)
+  // 外枠は 1px のまま（太さは変えず、リングは outline で足す）。:focus-within は使わない
+  test('本文エディタの外枠は 1px のままで、:focus-within を使わない', () => {
     expect(rule('compose/RichTextEditor.vue', '.rte {')).toContain(
       'border: 1px solid var(--border)',
     )
@@ -53,7 +52,7 @@ describe('フォーカスは --accent の outline（--ring・--focus・box-shado
   // 離散コントロール 3px・offset 2px
   test.each([
     ['ui/BaseSwitch.vue', '.sw:focus-visible {'],
-    ['settings/ai/ChatGPTAccountRow.vue', '.radio:focus-visible {'],
+    ['ui/BaseRadio.vue', '.radio:focus-visible {'],
   ])('離散コントロール %s は 3px・offset 2px', (file, selector) => {
     const r = rule(file, selector)
     expect(r).toContain('outline: 3px solid var(--accent)')
@@ -120,12 +119,12 @@ describe('個別の値（#265・#285・#306）', () => {
     expect(r).not.toMatch(/border/)
   })
 
-  test('ThreadAiPanel の .mute-heading は sm・行間 sm・600・色は --mute のまま', () => {
-    const r = rule('thread/ai/ThreadAiPanel.vue', '.mute-heading {')
+  test('ThreadAiPanel の .turn-heading は sm・行間 sm・600・色は --ink', () => {
+    const r = rule('thread/ai/ThreadAiPanel.vue', '.turn-heading {')
     expect(r).toContain('font-size: var(--font-size-sm)')
     expect(r).toContain('line-height: var(--line-height-sm)')
     expect(r).toContain('font-weight: 600')
-    expect(r).toContain('color: var(--mute)')
+    expect(r).toContain('color: var(--ink)')
   })
 })
 

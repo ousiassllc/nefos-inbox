@@ -21,7 +21,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 </template>
 
 <style scoped>
-/* ガイドのチェックボックス（O8）。ブラウザ標準にせず、ChatGPTAccountRow の .radio と同じ作りにする。
+/* ガイドのチェックボックス（O8）。ブラウザ標準にせず、BaseRadio と同じ作りにする。
    外枠 --mute・18px・--r-sm・選択時は --accent 地に --bone のチェック（Iconoir の Check を重ねる）・フォーカスは --accent の outline（3px・offset 2px）・無効は opacity .4。 */
 .checkbox {
   position: relative;

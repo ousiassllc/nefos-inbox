@@ -28,7 +28,7 @@ describe('InboxZeroDialog の確認一覧', () => {
   test('.list は overflow: hidden で角を切り、行ごとの角丸（--r-* のスケール外の calc）は持たない', async () => {
     const css = await styleOf('../inbox/InboxZeroDialog.vue')
     const list = css.match(/\.list\s*\{([^}]*)\}/)?.[1] ?? ''
-    expect(list).toMatch(/border-radius:\s*var\(--r-md\);/)
+    expect(list).toMatch(/border-radius:\s*var\(--r-lg\);/)
     expect(list).toMatch(/overflow:\s*hidden;/)
     expect(css).not.toMatch(/:(first|last|only)-child \.row/)
   })

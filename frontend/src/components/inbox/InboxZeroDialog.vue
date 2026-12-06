@@ -136,7 +136,7 @@ function onReviewOpen(open: boolean): void {
   padding: 0;
   list-style: none;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   overflow: hidden;
 }
 
@@ -163,7 +163,7 @@ function onReviewOpen(open: boolean): void {
 .text {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--list-title-caption-gap);
   min-width: 0;
 }
 

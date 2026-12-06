@@ -31,7 +31,7 @@ const ui = useUiStore()
   align-items: center;
   gap: var(--s-3);
   width: 100%;
-  min-height: 48px;
+  min-height: var(--list-row-h);
   padding: 0 var(--menu-pad-x);
   border: none;
   border-radius: var(--r-sm);
@@ -50,6 +50,7 @@ const ui = useUiStore()
 .text {
   display: flex;
   flex-direction: column;
+  gap: var(--list-title-caption-gap);
 }
 
 .title {

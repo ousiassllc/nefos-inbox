@@ -40,7 +40,8 @@
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 1;
+  /* .os-root は領域の次の兄弟。--z-base でも DOM 順で領域の中の（z-index が auto・0 の）内容より前面に出るので、つまみは内容の上に重なる。 */
+  z-index: var(--z-base);
   pointer-events: none;
   --os-thumb: color-mix(in srgb, var(--mute) 40%, transparent);
   --os-thumb-hot: color-mix(in srgb, var(--mute) 60%, transparent);

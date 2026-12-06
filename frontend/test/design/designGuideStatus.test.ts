@@ -234,13 +234,11 @@ describe('ChatGPT アカウント行のステータスの札は状態色のピ�
   })
 })
 
-describe('ChatGPT アカウント行のラジオはガイドの見た目（O8・#181）', () => {
-  const style = parse(
-    readFileSync(
-      new URL('../../src/components/settings/ai/ChatGPTAccountRow.vue', import.meta.url),
-      'utf8',
-    ),
-  ).descriptor.styles[0].content
+const styleOf = (path: string): string =>
+  parse(readFileSync(new URL(path, import.meta.url), 'utf8')).descriptor.styles[0].content
+
+describe('ラジオ（BaseRadio。ChatGPT アカウント行・ローカルAIのつなぎ方）はガイドの見た目（O8・#181・#523）', () => {
+  const style = styleOf('../../src/components/ui/BaseRadio.vue')
 
   test('入力に radio クラスを付け、ブラウザ標準の見た目（accent-color）に頼らない', () => {
     const w = mount(ChatGPTAccountRow, {
@@ -260,6 +258,18 @@ describe('ChatGPT アカウント行のラジオはガイドの見た目（O8・
     })
     expect(w.get('input[type="radio"]').classes()).toContain('radio')
     expect(style).not.toContain('accent-color')
+  })
+
+  test('標準の radio に戻らない: ローカルAIのページの CSS は accent-color を持たない', () => {
+    expect(styleOf('../../src/components/settings/ai/local/AILocalPage.vue')).not.toContain(
+      'accent-color',
+    )
+  })
+
+  test('進捗バーの高さはガイドの 6px（O12・#523）', () => {
+    expect(styleOf('../../src/components/settings/ai/local/LocalAIProgress.vue')).toMatch(
+      /\.bar\s*\{[^}]*height: 6px/,
+    )
   })
 
   test('appearance:none・18px・--mute の外枠・選択時は --accent 地に --bone の点・フォーカスは --accent の 3px outline', () => {

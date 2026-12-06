@@ -17,8 +17,10 @@ withDefaults(
     disabled?: boolean
     /** 処理中。押せなくするが、中のスピナーを読ませるので opacity は掛けない（BaseButton の loading と同じ） */
     loading?: boolean
+    /** 押せない見た目（opacity .4・not-allowed）にするが、本物の disabled にはしない。disabled の要素にはツールチップも、タッチのタップも届かないので、理由の案内（ツールチップ・インラインアラート）を残したいときに使う。`aria-disabled` を付け、ホバーとリップルは出さない */
+    blocked?: boolean
   }>(),
-  { variant: 'ghost', disabled: false, loading: false },
+  { variant: 'ghost', disabled: false, loading: false, blocked: false },
 )
 </script>
 
@@ -33,6 +35,7 @@ withDefaults(
       :aria-label="label"
       :disabled="disabled || loading"
       :aria-busy="loading || undefined"
+      :aria-disabled="blocked || undefined"
     >
       <slot />
     </button>
@@ -41,6 +44,7 @@ withDefaults(
 
 <style scoped>
 .icon-btn {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -58,11 +62,17 @@ withDefaults(
   transition: background-color var(--motion-base) var(--ease-out);
 }
 
-.icon-btn:hover:not(:disabled) {
+.icon-btn:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent-soft);
 }
 
 .icon-btn:disabled:not([aria-busy='true']) {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* blocked: 見た目は disabled と同じ（本物の disabled ではない） */
+.icon-btn[aria-disabled='true'] {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -81,7 +91,14 @@ withDefaults(
   color: var(--bone);
 }
 
-.icon-btn-primary:hover:not(:disabled) {
+/* 主ボタンは地が --accent なので、スピナーは文字色（--bone）で描く（BaseButton の .btn-primary .spinner と同じ。既定の --accent だと溶ける）。Spinner は呼び出し側がスロットへ入れるので :slotted で当てる */
+.icon-btn-primary :slotted(.spinner) {
+  color: var(--bone);
+  border-color: color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+}
+
+.icon-btn-primary:hover:not(:disabled):not([aria-disabled='true']) {
   background: color-mix(in srgb, var(--accent) 85%, var(--bone));
 }
 

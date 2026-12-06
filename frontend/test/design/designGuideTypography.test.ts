@@ -116,11 +116,11 @@ describe('タブ先頭の題と xs の文字の行間（T4・T8・#436）', () =
     },
   )
 
-  test('AIConnectTab の説明文 .hint は sm 14・--mute（題 .sh の base 16 と差をつける）', () => {
+  test('AIConnectTab の説明文 .hint は sm 14・--ink（2 文なので。AIUseTab と揃える。#533）（題 .sh の base 16 と差をつける）', () => {
     const hint = rule('settings/ai/providers/AIConnectTab.vue', '.hint {')
     expect(hint).toContain('font-size: var(--font-size-sm)')
     expect(hint).toContain('line-height: var(--line-height-sm)')
-    expect(hint).toContain('color: var(--mute)')
+    expect(hint).toContain('color: var(--ink)')
   })
 
   test.each([

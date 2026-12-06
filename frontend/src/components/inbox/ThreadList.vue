@@ -211,7 +211,7 @@ function onKeydown(ev: KeyboardEvent): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--s-6);
+  padding: var(--pad-card-sm);
   color: var(--mute);
 }
 
