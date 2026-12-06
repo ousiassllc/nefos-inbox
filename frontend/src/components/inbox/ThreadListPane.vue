@@ -125,13 +125,13 @@ async function toggleLabel(labelId: string): Promise<void> {
         @label="toggleLabel"
         @back-to-inbox="inbox.clearSearch"
       />
-      <InboxFailureNotice v-if="showNotice" :failures="noticed" :busy="inbox.loading" @retry="inbox.load" />
+      <InboxFailureNotice v-if="showNotice" :failures="noticed" :busy="inbox.listBusy" @retry="inbox.load" />
       <ThreadList
         :items="inbox.items"
         :selected-key="inbox.selectedKey"
         :cursor-key="layout.isStack ? undefined : inbox.cursorKey"
         :checked-keys="inbox.checkedKeys"
-        :loading="inbox.loading"
+        :loading="inbox.listBusy"
         :has-more="inbox.hasMore"
         :loading-more="inbox.loadingMore"
         :empty-text="emptyText"

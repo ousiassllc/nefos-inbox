@@ -31,7 +31,7 @@ const rows = computed(() => {
       <ul class="reasons">
         <li v-for="r in rows" :key="r.reason" data-testid="inbox-failure-row">{{ r.text }}</li>
       </ul>
-      <BaseButton class="retry" size="sm" :loading="busy" data-testid="inbox-failure-retry" @click="$emit('retry')">{{ common.retry }}</BaseButton>
+      <BaseButton class="retry" size="sm" :disabled="busy" data-testid="inbox-failure-retry" @click="$emit('retry')">{{ common.retry }}</BaseButton>
     </div>
   </section>
 </template>

@@ -101,10 +101,9 @@ function onKeydown(ev: KeyboardEvent): void {
 <template>
   <!-- 枠（.frame）の中に、スクロール領域（.list）を置く。.list の中に、option だけを持つ listbox（.inner）と、その外の兄弟として読み込み中・空表示・「さらに読み込む」を置く（listbox の子は option だけ）。フォーカスリングはスクロールしない .frame の ::after に描く -->
   <div class="frame">
-    <!-- すでに行が出ている状態の再取得（検索・タブ・見る場所・未読のみの切り替え）。古い一覧を残したまま、待っていることを Spinner で示す（0 件の初回は下の .state の Spinner） -->
-    <div v-if="loading && items.length > 0" class="busy"><Spinner /></div>
     <div ref="scroller" v-overlay-scroll="{ fade: 'var(--surface)' }" class="list">
-      <div v-if="loading && items.length === 0" class="state"><Spinner /></div>
+      <!-- 読み込み中は古い一覧を隠し、中央に Spinner だけを出す（0 件の初回も、行があっての再取得も同じ） -->
+      <div v-if="loading" class="state"><Spinner /></div>
       <div v-else-if="items.length === 0" class="state">
         <EmptyState>
           <template #icon><Mail class="icon icon-lg" /></template>
@@ -121,7 +120,6 @@ function onKeydown(ev: KeyboardEvent): void {
         tabindex="0"
         aria-multiselectable="true"
         :aria-label="common.list.label"
-        :aria-busy="loading"
         :aria-activedescendant="activeDescendant"
         :style="{ height: `${totalSize}px` }"
         @keydown="onKeydown"
@@ -207,20 +205,6 @@ function onKeydown(ev: KeyboardEvent): void {
   top: 0;
   left: 0;
   width: 100%;
-}
-
-.busy {
-  position: absolute;
-  top: var(--s-2);
-  left: 50%;
-  z-index: var(--z-sticky);
-  display: flex;
-  padding: var(--s-1);
-  border: 1px solid var(--border);
-  border-radius: var(--r-full);
-  background: var(--surface);
-  pointer-events: none;
-  transform: translateX(-50%);
 }
 
 .state {

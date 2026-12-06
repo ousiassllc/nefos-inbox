@@ -6,7 +6,6 @@ import { SHORTCUT_KEYS } from '../../lib/shortcuts'
 import BaseIconButton from '../ui/BaseIconButton.vue'
 import BaseMenu from '../ui/BaseMenu.vue'
 import BaseSwitch from '../ui/BaseSwitch.vue'
-import Spinner from '../ui/Spinner.vue'
 
 const props = defineProps<{
   /** 操作対象のスレッド数。一括操作のボタンは 2 件以上のときだけ出す（1 件はスレッドのヘッダーの操作で足りる） */
@@ -62,8 +61,7 @@ function onLabelSelect(key: string): void {
 <template>
   <div class="toolbar" role="toolbar" :aria-label="common.list.label">
     <BaseIconButton :label="common.toolbar.refresh" :loading="refreshing" @click="emit('refresh')">
-      <Spinner v-if="refreshing" />
-      <Refresh v-else class="icon" aria-hidden="true" />
+      <Refresh class="icon" aria-hidden="true" />
     </BaseIconButton>
     <template v-if="bulk">
       <span class="sep" aria-hidden="true" />
