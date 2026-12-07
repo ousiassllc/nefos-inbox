@@ -86,12 +86,16 @@ const label = computed(
   background: var(--surface);
   cursor: pointer;
   overflow: hidden;
-  /* 補助文字（日時・スニペット・件数・既読の件名）の色。--accent-soft 地の上では --mute が AA に届かないので、ホバー・選択・複数選択のときだけ --mute-on-soft にする（#267）。 */
+  /* 補助文字（日時・スニペット・件数・既読の件名）の色。--row-hover・--accent-soft 地の上では --mute が AA に届かないので、ホバー・選択・複数選択のときだけ --mute-on-soft にする（#267）。 */
   --row-mute: var(--mute);
 }
 
-/* 現在行（開いている行・複数選択・キーボードカーソル）とホバーの地は --accent-soft だけ。行自身は囲みを描かない（キーボードのカーソル行の囲みは、listbox にキーボードフォーカスがあるときだけ ThreadList が描く）。 */
-.row:hover,
+/* ホバーの地は --row-hover、現在行（開いている行・複数選択・キーボードカーソル）の地は --accent-soft（ダークは面→ホバー→選択の 3 段）。選択が後なので、ホバー中でも選択の地が勝つ。行自身は囲みを描かない（キーボードのカーソル行の囲みは、listbox にキーボードフォーカスがあるときだけ ThreadList が描く）。 */
+.row:hover {
+  --row-mute: var(--mute-on-soft);
+  background: var(--row-hover);
+}
+
 .row.selected,
 .row.checked {
   --row-mute: var(--mute-on-soft);

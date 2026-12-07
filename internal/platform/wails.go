@@ -86,12 +86,12 @@ func MinWindowSize(caps capability.Capabilities) (width, height int) {
 	return MinWidth, MinHeight
 }
 
-// 起動直後・リサイズ中にフロントの描画が追いつかない面の色。frontend/src/styles/tokens.css の --bone（ライト #f5f5f4・ダーク #050505）と同じ値
+// 起動直後・リサイズ中にフロントの描画が追いつかない面の色。frontend/src/styles/tokens.css の --bone（ライト #f5f5f4・ダーク #0e0e0e）と同じ値
 // （Wails の既定は純黒 #000 で、ガイドの C8 に反する）。トークンを変えたら、ここと docs/components/overview.md §5.3 も直す
 // （TestWindowBackgroundMatchesBoneToken が一致を検証する）。
 var (
 	windowBackgroundLight = application.NewRGB(0xf5, 0xf5, 0xf4)
-	windowBackgroundDark  = application.NewRGB(0x05, 0x05, 0x05)
+	windowBackgroundDark  = application.NewRGB(0x0e, 0x0e, 0x0e)
 )
 
 // WindowBackground は OS のテーマ（dark）に合わせたウィンドウの背景色（--bone）を返す。
