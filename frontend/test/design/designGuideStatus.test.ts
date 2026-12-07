@@ -67,7 +67,7 @@ describe('一覧の行の既読の送信者の色（#259）', () => {
     expect(style).toMatch(/\n\.sender \{\s*color: var\(--row-mute\);\s*\}/)
     expect(style).toMatch(/\.row \{[^}]*--row-mute: var\(--mute\);/)
     expect(style).toMatch(
-      /\.row:hover,\s*\.row\.selected,\s*\.row\.checked \{\s*--row-mute: var\(--mute-on-soft\);/,
+      /\.row:hover \{\s*--row-mute: var\(--mute-on-soft\);\s*background: var\(--row-hover\);\s*\}\s*\.row\.selected,\s*\.row\.checked \{\s*--row-mute: var\(--mute-on-soft\);/,
     )
   })
 
@@ -82,7 +82,7 @@ describe('一覧の行の既読の送信者の色（#259）', () => {
     // 通常時の --row-mute は --mute（見た目は変わらない）で、ホバー・選択・複数選択で --mute-on-soft
     expect(style).toMatch(/\.row \{[^}]*--row-mute: var\(--mute\);/)
     expect(style).toMatch(
-      /\.row:hover,\s*\.row\.selected,\s*\.row\.checked \{\s*--row-mute: var\(--mute-on-soft\);/,
+      /\.row:hover \{\s*--row-mute: var\(--mute-on-soft\);\s*background: var\(--row-hover\);\s*\}\s*\.row\.selected,\s*\.row\.checked \{\s*--row-mute: var\(--mute-on-soft\);/,
     )
   })
 

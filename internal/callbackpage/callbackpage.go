@@ -29,7 +29,7 @@ const page = `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><title>Nefos Inbox</title>%s
 <style>
 :root{--ink:#050505;--bone:#f5f5f4;--surface:#ffffff;--border:#e7e7e5;--mute:#6b6b6e;--accent:#050505}
-@media (prefers-color-scheme:dark){:root{--ink:#ffffff;--bone:#050505;--surface:#141414;--border:#2a2a2a;--mute:#8b8b8e;--accent:#f5f5f4}}
+@media (prefers-color-scheme:dark){:root{--ink:#ffffff;--bone:#0e0e0e;--surface:#1c1c1a;--border:#2a2a2a;--mute:#8b8b8e;--accent:#f5f5f4}}
 body{font-family:Sora,"Noto Sans JP",sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;background:var(--bone);color:var(--ink)}
 main{background:var(--surface);padding:24px;border-radius:12px;border:1px solid var(--border);max-width:28rem}
 h1{font-size:18px;line-height:1.7;font-weight:600;margin:0 0 12px}

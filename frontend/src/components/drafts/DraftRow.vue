@@ -55,12 +55,17 @@ const label = computed(() => msg.open(props.account?.displayName ?? '', recipien
   padding-right: var(--s-2);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-  /* 補助文字（日時・本文の先頭）の色。--accent-soft 地の上では --mute が AA に届かないので、ホバー・選択のときだけ --mute-on-soft にする（ThreadRow と同じ）。 */
+  /* 補助文字（日時・本文の先頭）の色。--row-hover・--accent-soft 地の上では --mute が AA に届かないので、ホバー・選択のときだけ --mute-on-soft にする（ThreadRow と同じ）。 */
   --row-mute: var(--mute);
 }
 
+/* ホバー・フォーカスの地は --row-hover、選択は --accent-soft。選択が後なので、ホバー中でも選択の地が勝つ。 */
 .row:hover,
-.row:focus-within,
+.row:focus-within {
+  --row-mute: var(--mute-on-soft);
+  background: var(--row-hover);
+}
+
 .row.selected {
   --row-mute: var(--mute-on-soft);
   background: var(--accent-soft);

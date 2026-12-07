@@ -69,12 +69,16 @@ describe('スレッド行（#345）', () => {
     expect(rule('inbox/ThreadRow.vue', '.line1,')).toContain('gap: var(--gap-inline)')
   })
 
-  test('現在行・選択・複数選択・キーボードカーソルの地は --accent-soft、行自体は outline の囲みを持たない', () => {
+  test('ホバーの地は --row-hover、現在行・選択・複数選択・キーボードカーソルの地は --accent-soft（選択が後でホバーに勝つ）、行自体は outline の囲みを持たない', () => {
     const src = readFileSync(
       new URL('../../src/components/inbox/ThreadRow.vue', import.meta.url),
       'utf8',
     )
-    expect(rule('inbox/ThreadRow.vue', '.row:hover,')).toContain('background: var(--accent-soft)')
+    expect(rule('inbox/ThreadRow.vue', '.row:hover {')).toContain('background: var(--row-hover)')
+    expect(rule('inbox/ThreadRow.vue', '.row.selected,')).toContain(
+      'background: var(--accent-soft)',
+    )
+    expect(src.indexOf('.row:hover {')).toBeLessThan(src.indexOf('.row.selected,'))
     expect(src).toContain('.row.active {')
     expect(src).not.toContain('outline')
   })
