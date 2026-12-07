@@ -76,6 +76,19 @@ defineEmits<{ manage: []; dismiss: [] }>()
   color: var(--compose-mute, var(--mute));
 }
 
+/* Dark は --mute が --warning-soft の地の上で AA 4.5:1 に届かない（4.13:1）ため、出所の見出し・注記だけ
+   --mute-on-soft（5.12:1）にする。ファイルのドロップ中は地が --accent-soft に重なって --mute-on-soft も
+   4.30:1 に落ちるので、そのときだけ --ink（11.76:1）にする。Light は --mute のまま（4.66:1）。 */
+@media (prefers-color-scheme: dark) {
+  .limit {
+    --compose-mute: var(--mute-on-soft);
+  }
+
+  :global(.file-drop-target-active) .limit {
+    --compose-mute: var(--ink);
+  }
+}
+
 .actions {
   display: flex;
   gap: var(--s-2);
