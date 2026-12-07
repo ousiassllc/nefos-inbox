@@ -270,6 +270,11 @@ async function copy(text: string): Promise<void> {
   line-height: var(--line-height-xs);
 }
 
+/* Dark の中立側の文字だけ --mute-on-soft（10% の地の上で 4.40→5.46:1。AIStatusChip と同じ。docs §5.3 の逸脱表） */
+@media (prefers-color-scheme: dark) {
+  .state { color: var(--mute-on-soft); }
+}
+
 .state.on {
   border-color: var(--success-border);
   background: var(--success-soft);

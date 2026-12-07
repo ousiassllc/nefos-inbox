@@ -115,6 +115,25 @@ describe('ダークの地・面・行ホバー・選択（#545）', () => {
       expect(contrastRatio(muteOnSoft, bg)).toBeGreaterThanOrEqual(4.5)
     }
   })
+
+  // 状態色の 10% の地（--surface に重ねる）の上の補助文字（#551）。Dark だけ --mute-on-soft に切り替える。
+  test('Dark の --warning-soft の地では --mute-on-soft が、ドロップ中（--accent-soft に重なる）は --ink が 4.5:1 以上', () => {
+    const muteOnSoft = mix(dark['--mute'], dark['--ink'], 0.85)
+    const warningOnSurface = mix(dark['--warning'], dark['--surface'], 0.1)
+    const warningOnDrop = mix(dark['--warning'], dark['--accent-soft'], 0.1)
+    expect(contrastRatio(dark['--mute'], warningOnSurface)).toBeLessThan(4.5)
+    expect(contrastRatio(muteOnSoft, warningOnSurface)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(muteOnSoft, warningOnDrop)).toBeLessThan(4.5)
+    expect(contrastRatio(dark['--ink'], warningOnDrop)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  test('Dark の中立・情報のピル（--mute の 10% の地）では --mute-on-soft が 4.5:1 以上（--info は --mute と同じ値）', () => {
+    expect(dark['--info']).toBe(dark['--mute'])
+    const muteOnSoft = mix(dark['--mute'], dark['--ink'], 0.85)
+    const pill = mix(dark['--mute'], dark['--surface'], 0.1)
+    expect(contrastRatio(dark['--mute'], pill)).toBeLessThan(4.5)
+    expect(contrastRatio(muteOnSoft, pill)).toBeGreaterThanOrEqual(4.5)
+  })
 })
 
 describe('palette', () => {
