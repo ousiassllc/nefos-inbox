@@ -111,3 +111,35 @@ func TestAndroidLauncherMipmapRingMatchesMaster(t *testing.T) {
 		}
 	}
 }
+
+// 古いランチャーアイコン（mipmap）は共通の枠つきマスターの縮小なので、マスターの右側にあるプリズムのかすみ（紫・青の弧）が残る（#542。
+// アダプティブの前景・monochrome には入れない。#379 の「アダプティブにはプリズムを載せない」は維持）。
+// 色味の強い画素（不透明で RGB の差が 12 を超える。タイルの縁の半透明の画素は除く）は、枠・リング・フタ・光（無彩色）には無いので、このかすみだけ。
+// かすみがマスターの右の限られた領域（リングの右縁のあたり）を出ず、面積も小さいことを確かめる。
+func TestAndroidLauncherMipmapPrismHazeStaysInPlace(t *testing.T) {
+	res := filepath.Join("..", "..", "build", "android", "app", "src", "main", "res")
+	for _, density := range []string{"mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"} {
+		for _, name := range []string{"ic_launcher", "ic_launcher_round"} {
+			b, err := fs.ReadFile(os.DirFS(res), "mipmap-"+density+"/"+name+".png")
+			require.NoError(t, err)
+			img, err := png.Decode(bytes.NewReader(b))
+			require.NoError(t, err)
+			size := float64(img.Bounds().Dx())
+			tinted := 0
+			for y := range img.Bounds().Dy() {
+				for x := range img.Bounds().Dx() {
+					c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+					if c.A != 255 || max(c.R, c.G, c.B)-min(c.R, c.G, c.B) <= 12 {
+						continue
+					}
+					tinted++
+					fx, fy := (float64(x)+0.5)/size, (float64(y)+0.5)/size
+					if fx < 0.70 || fx > 0.84 || fy < 0.44 || fy > 0.72 {
+						t.Fatalf("%s %s: (%d,%d) に、かすみの領域（右縁）の外の色味のある画素 %v", density, name, x, y, c)
+					}
+				}
+			}
+			assert.LessOrEqual(t, float64(tinted)/(size*size), 0.006, "%s %s: 色味のある画素の面積", density, name)
+		}
+	}
+}
