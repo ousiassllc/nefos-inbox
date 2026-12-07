@@ -55,8 +55,8 @@ func TestAndroidAdaptiveIconRingIsAbout48dp(t *testing.T) {
 	}
 }
 
-// 前景はインク（#050505）一色のリングとフラップだけで、ロゴの「プリズムのかすみ」（紫・青の半透明の層）を含まない（#379）。
-// かすみは色味のある（無彩色でない）画素なので、不透明度が 0 でない画素がすべてインク色であることで確かめる。
+// 前景はボーン（#f5f5f4）一色のリングとフラップだけで、枠（地）もロゴの「プリズムのかすみ」（紫・青の半透明の層）も含まない（#379・#542）。
+// 地は ic_launcher_background（#1c1c1a）が担う。かすみは色味のある画素なので、不透明度が 0 でない画素がすべてボーン色であることで確かめる。
 func TestAndroidAdaptiveIconForegroundHasNoPrismHaze(t *testing.T) {
 	res := filepath.Join("..", "..", "build", "android", "app", "src", "main", "res")
 	for _, density := range []string{"mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"} {
@@ -71,18 +71,18 @@ func TestAndroidAdaptiveIconForegroundHasNoPrismHaze(t *testing.T) {
 				if c.A == 0 {
 					continue
 				}
-				if c.R > 0x10 || c.G > 0x10 || c.B > 0x10 {
-					t.Fatalf("%s: (%d,%d) に、インク（#050505）でない画素 %v（プリズムのかすみが残っている）", density, x, y, c)
+				if c.R < 0xf0 || c.G < 0xf0 || c.B < 0xf0 {
+					t.Fatalf("%s: (%d,%d) に、ボーン（#f5f5f4）でない画素 %v（枠や、プリズムのかすみが残っている）", density, x, y, c)
 				}
 			}
 		}
 	}
 }
 
-// 古いランチャーアイコン（mipmap）は画像全体がそのままアイコンになるので、アダプティブアイコンの見えている 72dp に当たる。
-// リングの外径は、アダプティブ（108dp のキャンバスで 48dp）と同じ大きさに見えるよう、タイルの 48/72（≒ 0.667）で、
-// 中心はタイルの中心。輪の太さは輪といっしょに拡大している（前景を中央の 72dp で切り出して拡大しているだけ）（#379）。
-func TestAndroidLauncherMipmapRingMatchesAdaptiveIcon(t *testing.T) {
+// 古いランチャーアイコン（mipmap）は、共通の枠つきの 1024px マスター（build/appicon.png）を縮めたもの（#542）。
+// マスターのリングの外径は 600/1024（≒ 0.586）なので、タイルでもその比率で、中心はタイルの中心。
+// マスターの比率を見るので、アダプティブの前景（108dp のキャンバスで 48dp）とは比率が違う。
+func TestAndroidLauncherMipmapRingMatchesMaster(t *testing.T) {
 	res := filepath.Join("..", "..", "build", "android", "app", "src", "main", "res")
 	for density, scale := range map[string]float64{"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4} {
 		for _, name := range []string{"ic_launcher", "ic_launcher_round"} {
@@ -93,30 +93,30 @@ func TestAndroidLauncherMipmapRingMatchesAdaptiveIcon(t *testing.T) {
 			tile := 48 * scale
 			require.EqualValues(t, tile, img.Bounds().Dx(), "%s %s: 48dp のタイル", density, name)
 			require.EqualValues(t, tile, img.Bounds().Dy(), "%s %s", density, name)
-			// リング（インク）は、地（#f5f5f4）よりずっと暗い画素。縁のアンチエイリアスの薄い画素は除く。
+			// リング（ボーン）は、地（#1c1c1a）よりずっと明るい画素。縁のアンチエイリアスの薄い画素・枠の内側のハイライト・光は除く。
 			ring := image.Rectangle{Min: img.Bounds().Max, Max: img.Bounds().Min}
 			for y := range img.Bounds().Dy() {
 				for x := range img.Bounds().Dx() {
-					if c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA); c.A == 255 && c.R < 0x60 {
+					if c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA); c.A == 255 && c.R > 0xc0 && c.G > 0xc0 && c.B > 0xc0 {
 						ring.Min.X, ring.Min.Y = min(ring.Min.X, x), min(ring.Min.Y, y)
 						ring.Max.X, ring.Max.Y = max(ring.Max.X, x+1), max(ring.Max.Y, y+1)
 					}
 				}
 			}
-			// 外径がタイルの 48/72。縁の量子化（±1px）と薄い画素の除外を見て、±1.5px（mdpi で約 0.03）の幅で許す。
-			assert.InDelta(t, tile*48/72, float64(ring.Dx()), 1.5, "%s %s: リングの外径（px）", density, name)
-			assert.InDelta(t, tile*48/72, float64(ring.Dy()), 1.5, "%s %s", density, name)
+			// 外径がタイルの 600/1024。縁の量子化（±1px）と薄い画素の除外を見て、±1.5px の幅で許す。
+			assert.InDelta(t, tile*600/1024, float64(ring.Dx()), 1.5, "%s %s: リングの外径（px）", density, name)
+			assert.InDelta(t, tile*600/1024, float64(ring.Dy()), 1.5, "%s %s", density, name)
 			assert.InDelta(t, tile/2, float64(ring.Min.X+ring.Max.X)/2, 0.75, "%s %s: 横の中心", density, name)
 			assert.InDelta(t, tile/2, float64(ring.Min.Y+ring.Max.Y)/2, 0.75, "%s %s: 縦の中心", density, name)
 		}
 	}
 }
 
-// 古いランチャーアイコン（mipmap の ic_launcher・ic_launcher_round。端末が使うのはアダプティブだが manifest の参照先）にも、
-// ロゴの「プリズムのかすみ」（紫・青の半透明の層）を含めない（#379）。
-// 絵は Bone（#f5f5f4）の地にインク（#050505）のリングとフラップだけなので、不透明度が 0 でない画素はすべて無彩色
-// （地とインクとその混ざり。かすみは色味がある）。
-func TestAndroidLauncherMipmapHasNoPrismHaze(t *testing.T) {
+// 古いランチャーアイコン（mipmap）は共通の枠つきマスターの縮小なので、マスターの右側にあるプリズムのかすみ（紫・青の弧）が残る（#542。
+// アダプティブの前景・monochrome には入れない。#379 の「アダプティブにはプリズムを載せない」は維持）。
+// 色味の強い画素（不透明で RGB の差が 12 を超える。タイルの縁の半透明の画素は除く）は、枠・リング・フタ・光（無彩色）には無いので、このかすみだけ。
+// かすみがマスターの右の限られた領域（リングの右縁のあたり）を出ず、面積も小さいことを確かめる。
+func TestAndroidLauncherMipmapPrismHazeStaysInPlace(t *testing.T) {
 	res := filepath.Join("..", "..", "build", "android", "app", "src", "main", "res")
 	for _, density := range []string{"mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"} {
 		for _, name := range []string{"ic_launcher", "ic_launcher_round"} {
@@ -124,18 +124,22 @@ func TestAndroidLauncherMipmapHasNoPrismHaze(t *testing.T) {
 			require.NoError(t, err)
 			img, err := png.Decode(bytes.NewReader(b))
 			require.NoError(t, err)
-			bounds := img.Bounds()
-			for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-				for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			size := float64(img.Bounds().Dx())
+			tinted := 0
+			for y := range img.Bounds().Dy() {
+				for x := range img.Bounds().Dx() {
 					c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
-					if c.A == 0 {
+					if c.A != 255 || max(c.R, c.G, c.B)-min(c.R, c.G, c.B) <= 12 {
 						continue
 					}
-					if hi, lo := max(c.R, c.G, c.B), min(c.R, c.G, c.B); hi-lo > 2 {
-						t.Fatalf("%s %s: (%d,%d) に、地（#f5f5f4）でもインク（#050505）でもない色味の画素 %v（プリズムのかすみが残っている）", density, name, x, y, c)
+					tinted++
+					fx, fy := (float64(x)+0.5)/size, (float64(y)+0.5)/size
+					if fx < 0.70 || fx > 0.84 || fy < 0.44 || fy > 0.72 {
+						t.Fatalf("%s %s: (%d,%d) に、かすみの領域（右縁）の外の色味のある画素 %v", density, name, x, y, c)
 					}
 				}
 			}
+			assert.LessOrEqual(t, float64(tinted)/(size*size), 0.006, "%s %s: 色味のある画素の面積", density, name)
 		}
 	}
 }

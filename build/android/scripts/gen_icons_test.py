@@ -57,9 +57,9 @@ class ComparePngs(unittest.TestCase):
         self.assertTrue(ok, why)
 
     def test_color_change_fails(self):
-        # インク（黒に近い）を赤みのある色へ。
+        # インク（ボーン）を青緑がかった色へ（赤を下げる）。
         r, g, b, a = self.base.split()
-        img = Image.merge("RGBA", (r.point(lambda v: min(255, v + 120)), g, b, a))
+        img = Image.merge("RGBA", (r.point(lambda v: max(0, v - 120)), g, b, a))
         ok, why = self.check(img)
         self.assertFalse(ok)
         self.assertIn("平均差", why)
