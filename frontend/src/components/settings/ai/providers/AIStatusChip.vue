@@ -42,4 +42,12 @@ defineProps<{ kind: 'ok' | 'off' | 'warn' | 'wait' }>()
   --status-color: var(--mute);
   --status-soft: color-mix(in srgb, var(--mute) 10%, transparent);
 }
+
+/* Dark の --info・--mute は、自分の 10% の地の上で AA 4.5:1 に届かない（4.40:1）ため、文字だけ --mute-on-soft（5.46:1）にする。Light は変えない。 */
+@media (prefers-color-scheme: dark) {
+  .status-wait,
+  .status-off {
+    --status-color: var(--mute-on-soft);
+  }
+}
 </style>

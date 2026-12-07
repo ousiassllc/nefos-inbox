@@ -153,7 +153,7 @@ function onReviewOpen(open: boolean): void {
 }
 
 .row:hover {
-  background: var(--accent-soft);
+  background: var(--row-hover);
 }
 
 .row .checkbox {

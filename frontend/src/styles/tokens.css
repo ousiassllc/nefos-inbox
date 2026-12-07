@@ -8,7 +8,9 @@
   --border: #e7e7e5;
   --accent: #050505;
   --accent-soft: #e7e7e5;
-  /* --accent-soft（ホバー・選択）の地の上の補助文字。--mute は AA 4.5:1 に届かない（Light 4.29・Dark 4.22）ので、--ink へ 15% 寄せる。ダークは :root の --mute 上書きに追従する。--ink にできない（未読/既読の対比や名前とメールの階層を残す）箇所だけが使う。 */
+  /* 一覧・表の行ホバーの地。ライトは従来のホバーと同じ --accent-soft（見た目は変えない）。ダークは選択（--accent-soft #2a2a2a）より一段浅い #262624 で、面（#1c1c1a）→ホバー→選択の 3 段にする。 */
+  --row-hover: var(--accent-soft);
+  /* --accent-soft・--row-hover（ホバー・選択）の地の上の補助文字。--mute は AA 4.5:1 に届かない（Light 4.29・Dark の --row-hover 4.46・--accent-soft 4.22）ので、--ink へ 15% 寄せる。ダークは :root の --mute 上書きに追従する。--ink にできない（未読/既読の対比や名前とメールの階層を残す）箇所だけが使う。 */
   --mute-on-soft: color-mix(in srgb, var(--mute) 85%, var(--ink));
   --success: #3d5c4a;
   --warning: #7a6a3a;
@@ -165,12 +167,13 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --ink: #ffffff;
-    --bone: #050505;
+    --bone: #0e0e0e;
     --mute: #8b8b8e;
-    --surface: #141414;
+    --surface: #1c1c1a;
     --border: #2a2a2a;
     --accent: #f5f5f4;
     --accent-soft: #2a2a2a;
+    --row-hover: #262624;
     --success: #8fafa0;
     --warning: #c4b87a;
     --danger: #c49a9a;

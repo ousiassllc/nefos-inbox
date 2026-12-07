@@ -18,13 +18,15 @@ function vars(block: string): Record<string, string> {
   return out
 }
 
+// ライトの --row-hover は var(--accent-soft)（従来のホバーと同じ値）なので、値の解決はここで行う。
 const light = vars(css.slice(0, darkStart))
+light['--row-hover'] = light['--accent-soft']
 const dark = { ...light, ...vars(css.slice(darkStart, darkEnd)) }
 
-// 帯・チップが載り得る背景。ページ（--bone）とカード（--surface）では 4.5:1、ホバー/選択（--accent-soft）では
+// 帯・チップが載り得る背景。ページ（--bone）とカード（--surface）では 4.5:1、ホバー/選択（--row-hover・--accent-soft）では
 // 非テキストの UI（帯）の基準 3:1 を満たす。
 const BACKGROUNDS = ['--bone', '--surface']
-const HOVER_BACKGROUND = '--accent-soft'
+const HOVER_BACKGROUNDS = ['--accent-soft', '--row-hover']
 
 describe('contrast', () => {
   test('白と黒は 21:1', () => {
@@ -75,6 +77,65 @@ describe('ガイドの色トークン', () => {
   })
 })
 
+// ダークの地・面・行ホバー・選択（#544・#545）。地は平らなベタ #0e0e0e、面は不透明の #1c1c1a、行ホバー #262624、選択 #2a2a2a。
+// ライトの --row-hover は従来のホバー（--accent-soft）と同じで、ライトの見た目は変えない。
+describe('ダークの地・面・行ホバー・選択（#545）', () => {
+  const darkOwn = vars(css.slice(darkStart, darkEnd))
+
+  test('値はガイドどおり（旧値 #050505・#141414 を使わない）', () => {
+    expect(darkOwn['--bone']).toBe('#0e0e0e')
+    expect(darkOwn['--surface']).toBe('#1c1c1a')
+    expect(darkOwn['--row-hover']).toBe('#262624')
+    expect(darkOwn['--accent-soft']).toBe('#2a2a2a')
+  })
+
+  test('ライトは変えない（--row-hover は従来のホバーと同じ --accent-soft）', () => {
+    expect(light['--bone']).toBe('#f5f5f4')
+    expect(light['--surface']).toBe('#ffffff')
+    expect(light['--accent-soft']).toBe('#e7e7e5')
+    expect(css).toMatch(/:root \{[^@]*--row-hover: var\(--accent-soft\);/)
+  })
+
+  // --mute-on-soft は --mute を --ink へ 15% 寄せた値（sRGB の color-mix）。
+  const mix = (a: string, b: string, aRatio: number) => {
+    const ca = parseHex(a)
+    const cb = parseHex(b)
+    const h = (x: number, y: number) =>
+      Math.round(x * aRatio + y * (1 - aRatio))
+        .toString(16)
+        .padStart(2, '0')
+    return `#${h(ca.r, cb.r)}${h(ca.g, cb.g)}${h(ca.b, cb.b)}`
+  }
+
+  test('--mute は面（--surface）の上で、--mute-on-soft はホバー（--row-hover）・選択（--accent-soft）の上で 4.5:1 以上', () => {
+    expect(css).toContain('--mute-on-soft: color-mix(in srgb, var(--mute) 85%, var(--ink));')
+    expect(contrastRatio(dark['--mute'], dark['--surface'])).toBeGreaterThanOrEqual(4.5)
+    const muteOnSoft = mix(dark['--mute'], dark['--ink'], 0.85)
+    for (const bg of [dark['--row-hover'], dark['--accent-soft']]) {
+      expect(contrastRatio(muteOnSoft, bg)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  // 状態色の 10% の地（--surface に重ねる）の上の補助文字（#551）。Dark だけ --mute-on-soft に切り替える。
+  test('Dark の --warning-soft の地では --mute-on-soft が、ドロップ中（--accent-soft に重なる）は --ink が 4.5:1 以上', () => {
+    const muteOnSoft = mix(dark['--mute'], dark['--ink'], 0.85)
+    const warningOnSurface = mix(dark['--warning'], dark['--surface'], 0.1)
+    const warningOnDrop = mix(dark['--warning'], dark['--accent-soft'], 0.1)
+    expect(contrastRatio(dark['--mute'], warningOnSurface)).toBeLessThan(4.5)
+    expect(contrastRatio(muteOnSoft, warningOnSurface)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(muteOnSoft, warningOnDrop)).toBeLessThan(4.5)
+    expect(contrastRatio(dark['--ink'], warningOnDrop)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  test('Dark の中立・情報のピル（--mute の 10% の地）では --mute-on-soft が 4.5:1 以上（--info は --mute と同じ値）', () => {
+    expect(dark['--info']).toBe(dark['--mute'])
+    const muteOnSoft = mix(dark['--mute'], dark['--ink'], 0.85)
+    const pill = mix(dark['--mute'], dark['--surface'], 0.1)
+    expect(contrastRatio(dark['--mute'], pill)).toBeLessThan(4.5)
+    expect(contrastRatio(muteOnSoft, pill)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
 describe('palette', () => {
   test('10 色・Go 側と同じ順序', () => {
     expect([...ACCOUNT_COLOR_KEYS]).toEqual([
@@ -109,7 +170,9 @@ describe('palette', () => {
         for (const name of BACKGROUNDS) {
           expect(contrastRatio(bg, v[name])).toBeGreaterThanOrEqual(4.5)
         }
-        expect(contrastRatio(bg, v[HOVER_BACKGROUND])).toBeGreaterThanOrEqual(3)
+        for (const name of HOVER_BACKGROUNDS) {
+          expect(contrastRatio(bg, v[name])).toBeGreaterThanOrEqual(3)
+        }
         expect(contrastRatio(bg, fg)).toBeGreaterThanOrEqual(4.5)
       })
     }

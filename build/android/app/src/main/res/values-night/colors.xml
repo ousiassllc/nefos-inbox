@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- フロントのトークン bone（ダーク）と同じ値（frontend/src/styles/tokens.css）。システムバーの背後・起動直後の背景に使う。 -->
-    <color name="app_background">#050505</color>
+    <color name="app_background">#0E0E0E</color>
     <!-- フロントのトークン accent（ダーク）と同じ値。Material テーマの主色に使う。 -->
     <color name="app_accent">#F5F5F4</color>
     <!-- フロントのトークン ink（ダーク）と同じ値。致命エラー画面の本文の文字色に使う。 -->
