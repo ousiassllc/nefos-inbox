@@ -1,6 +1,7 @@
 package licensing
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -67,6 +68,32 @@ func TestEmbeddedKeyTablesAreValid(t *testing.T) {
 				t.Errorf("%s: kid=%q len=%d", name, kid, len(k))
 			}
 		}
+	}
+}
+
+// 更新用の鍵 upd-nefos-inbox-2026-1 は、環境ごとに別の鍵で、どちらも base64 を decode して 32 バイトになる。
+// updateKeyTable は環境に合う表を選ぶ。
+func TestUpdateKeysPerEnv(t *testing.T) {
+	const kid = "upd-nefos-inbox-2026-1"
+	want := map[Env]string{
+		EnvStaging:    "dVEvHH3l+1WHOE4ecNYoda7aJkv7lwQUPWBYHU04N0w=",
+		EnvProduction: "CI9YSZHq5ECrhmK7zEDwFawwsuR6e4i1r4QL5sSTubk=",
+	}
+	for env, b64 := range want {
+		raw, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil || len(raw) != ed25519.PublicKeySize {
+			t.Fatalf("%s: decode len=%d err=%v", env, len(raw), err)
+		}
+		keys, err := decodeKeys(updateKeyTable(env))
+		if err != nil {
+			t.Fatalf("%s: %v", env, err)
+		}
+		if got := keys[kid]; !bytes.Equal(got, raw) {
+			t.Errorf("%s: kid=%s の鍵が違う: %x", env, kid, got)
+		}
+	}
+	if want[EnvStaging] == want[EnvProduction] {
+		t.Fatal("staging と production の鍵が同じ")
 	}
 }
 
