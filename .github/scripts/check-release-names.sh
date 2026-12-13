@@ -27,11 +27,11 @@ missing=()
 for name in "${secrets[@]}"; do
   # 空白だけの値も「無い」とみなす
   value="${!name:-}"
-  [ -n "${value//[[:space:]]/}" ] || missing+=("$name（Secret）")
+  [ -n "${value//[[:space:]]/}" ] || missing+=("${name}（Secret）")
 done
 for name in "${variables[@]}"; do
   value="${!name:-}"
-  [ -n "${value//[[:space:]]/}" ] || missing+=("$name（Variable）")
+  [ -n "${value//[[:space:]]/}" ] || missing+=("${name}（Variable）")
 done
 
 # Variable の形（値が入っているものだけ。上の確認で無いとされたものは重ねて報告しない）
