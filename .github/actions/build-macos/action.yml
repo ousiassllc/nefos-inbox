@@ -1,11 +1,14 @@
 name: Build the macOS app
 description: >-
-  macOS のランナーで bin/Nefos Inbox.app（ad-hoc 署名）と bin/nefos-inbox-v<version>-macos-<arch>.zip を作り、検査する。
+  macOS のランナーで bin/Nefos Inbox.app と bin/nefos-inbox-v<version>-macos-<arch>.zip を作り、検査する。
   呼び出し側で actions/checkout を済ませておく。CI とリリースで同じ手順を使うためのもの。
-  Developer ID の署名も公証もしない（ダウンロードした zip は Gatekeeper の警告が出る。README.md）。
+  環境変数 MACOS_SIGN_IDENTITY があるとき（リリース。.github/scripts/macos-keychain.sh setup が GITHUB_ENV に書く）は、
+  Developer ID Application で署名し、公証して staple した .app を zip にし、その署名・チケット・Gatekeeper の判定まで検査する。
+  無いとき（PR の CI）は ad-hoc 署名のまま公証しない（ダウンロードした zip は Gatekeeper の警告が出る。README.md）。
+  公証には APPLE_API_KEY_PATH・APPLE_API_KEY_ID・APPLE_API_ISSUER_ID の環境変数も要る（呼び出し側のジョブの env）。
 inputs:
   version:
-    description: 版番号。X.Y.Z でも vX.Y.Z（タグ）でもよい（先頭の v は外す）。実行ファイルの -X main.version と Info.plist の版に入る
+    description: 版番号。X.Y.Z でも vX.Y.Z（タグ）でも、nightly の X.Y.Z-nightly.YYYYMMDD[.N] でもよい（先頭の v は外す）。実行ファイルの -X main.version には全体が、Info.plist の版には数値の X.Y.Z が入る
     required: true
   arch:
     description: arm64（Apple Silicon）か amd64（Intel）。amd64 は arm64 のランナーでのクロスビルドで、検査のうち起動の確認はしない
@@ -25,7 +28,7 @@ runs:
         CGO_ENABLED: "0"
       # wails3 CLI 自体は cgo なしで作る（アプリ本体のビルドは task が cgo を有効にする）。
       run: go install -tags purego github.com/wailsapp/wails/v3/cmd/wails3@"${WAILS_VERSION}"
-    - name: Build the app and the zip
+    - name: Build the app and the zip (signed and notarized when MACOS_SIGN_IDENTITY is set)
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
@@ -39,6 +42,7 @@ runs:
       run: |
         set -x
         version="${VERSION#v}"
+        num_version="${version%%-*}"
         app="bin/Nefos Inbox.app"
         zip="bin/nefos-inbox-v${version}-macos-${ARCH}.zip"
         exe="${app}/Contents/MacOS/nefos-inbox"
@@ -47,7 +51,7 @@ runs:
         plutil -lint "$plist"
         for key in CFBundleVersion CFBundleShortVersionString; do
           got="$(/usr/libexec/PlistBuddy -c "Print :${key}" "$plist")"
-          [ "$got" = "$version" ] || { echo "::error::${key} is '${got}', want '${version}'" >&2; exit 1; }
+          [ "$got" = "$num_version" ] || { echo "::error::${key} is '${got}', want '${num_version}'" >&2; exit 1; }
         done
         [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "jp.ousias.hitomado" ]
         [ -f "${app}/Contents/Resources/icons.icns" ]
@@ -61,8 +65,19 @@ runs:
         # zip を展開し直しても署名が通る（ditto で作った zip の往復）。
         rm -rf "${RUNNER_TEMP}/unzipped" && mkdir -p "${RUNNER_TEMP}/unzipped"
         ditto -x -k "$zip" "${RUNNER_TEMP}/unzipped"
-        codesign --verify --deep --strict "${RUNNER_TEMP}/unzipped/Nefos Inbox.app"
-        codesign -dv "${RUNNER_TEMP}/unzipped/Nefos Inbox.app" 2>&1 | grep -F 'Signature=adhoc'
+        unzipped="${RUNNER_TEMP}/unzipped/Nefos Inbox.app"
+        codesign --verify --deep --strict "$unzipped"
+        if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
+          # リリース: Developer ID Application の署名（ad-hoc でない・Team ID あり・ハードンドランタイム）で、公証のチケットが貼られ、Gatekeeper が通す
+          info="$(codesign -dvv "$unzipped" 2>&1)"
+          grep -E '^(Authority|TeamIdentifier|Signature|CodeDirectory)' <<<"$info"
+          grep -q '^Authority=Developer ID Application' <<<"$info" || { echo "::error::not a Developer ID Application signature" >&2; exit 1; }
+          grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' <<<"$info" || { echo "::error::hardened runtime is not enabled" >&2; exit 1; }
+          xcrun stapler validate "$unzipped"
+          spctl --assess --type execute --verbose=2 "$unzipped"
+        else
+          codesign -dv "$unzipped" 2>&1 | grep -F 'Signature=adhoc'
+        fi
         ls -l "$zip"
     - name: Smoke test (the app stays up for 10 seconds)
       # arm64 のランナーで動かせるのは arm64 だけ（amd64 はクロスビルドなので起動しない）。

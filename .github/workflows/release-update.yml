@@ -1,0 +1,95 @@
+name: Release update
+
+# release.yml の update-release ジョブから呼ぶ（正式版だけ）。
+# Windows・Mac の更新ファイル（artifact update-*）を受け取り、staging → production の順に
+# 署名（Ed25519。ousiass-update/v1）→ R2 に置く → ousiass-license に POST /admin/v1/releases で登録する。
+# 正式版は GitHub Release を作らない（ousiass-license だけで配る。GitHub に置くのは nightly だけ）。
+# Environment staging・production の Secret・Variable を使う（環境ごとに別の鍵・バケット・トークン）。
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 正式版のタグ（vX.Y.Z）
+        type: string
+        required: true
+      version:
+        description: 版（v なしの X.Y.Z）
+        type: string
+        required: true
+      sha:
+        description: ビルドしたコミット
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  PRODUCT: nefos-inbox
+
+jobs:
+  # staging → production の順に 1 つずつ（max-parallel: 1。staging が失敗したら production は動かさない）、
+  # 更新ファイルに署名 → R2 に置く（既にあれば失敗）→ ousiass-license に POST /admin/v1/releases を 1 回。
+  # 失敗したら、直して新しい版番号で出し直す（登録済みの版・置いたファイルは上書きできない。片方の環境だけ登録できた場合も同じ）。
+  update:
+    # curl（--aws-sigv4）・openssl 3（Ed25519 の署名）・jq が要る。ubuntu-latest に入っている
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        environment: [staging, production]
+    environment: ${{ matrix.environment }}
+    # 同じ版・同じ環境の更新を同時に 2 本動かさない（待たせて、取り消さない）
+    concurrency:
+      group: release-update-${{ inputs.tag }}-${{ matrix.environment }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Receive the update files
+        uses: actions/download-artifact@v4
+        with:
+          pattern: update-*
+          merge-multiple: true
+          path: update
+      - name: Sign the update files
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KID: ${{ secrets.UPDATE_SIGNING_KID }}
+        run: |
+          set +x
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          sign() { # os arch ファイル名
+            bash .github/scripts/sign-update-file.sh "$PRODUCT" "$VERSION" "$1" "$2" "update/$3" > "$RUNNER_TEMP/artifacts/$1-$2.json"
+          }
+          sign windows amd64 "nefos-inbox-${VERSION}-windows-amd64-setup.exe"
+          sign darwin arm64 "nefos-inbox-${VERSION}-darwin-arm64.zip"
+      - name: Put them in R2 (fails if the same key already exists)
+        env:
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_CI_ACCESS_KEY_ID: ${{ secrets.R2_CI_ACCESS_KEY_ID }}
+          R2_CI_SECRET_ACCESS_KEY: ${{ secrets.R2_CI_SECRET_ACCESS_KEY }}
+        run: |
+          set +x
+          for json in "$RUNNER_TEMP"/artifacts/*.json; do
+            key="$(jq -r .r2_key "$json")"
+            file="update/$(jq -r .filename "$json")"
+            bash .github/scripts/r2-put.sh "$file" "$key"
+          done
+      - name: Register the release in ousiass-license
+        env:
+          TAG: ${{ inputs.tag }}
+          LICENSE_BASE_URL: ${{ vars.LICENSE_BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          ADMIN_API_TOKEN: ${{ secrets.ADMIN_API_TOKEN }}
+        run: |
+          set +x
+          printf 'Nefos Inbox %s\n' "$TAG" > "$RUNNER_TEMP/notes.md"
+          bash .github/scripts/register-release.sh "$PRODUCT" "$TAG" "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/artifacts/*.json

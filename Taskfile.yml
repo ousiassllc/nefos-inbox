@@ -7,25 +7,34 @@ vars:
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   GOOS: '{{.GOOS | default OS}}'
 
+# 版は 2 つ。VERSION は正式版が X.Y.Z、nightly が X.Y.Z-nightly.YYYYMMDD[.N]（タグから v を除いたもの。既定 0.0.0）。
+#  - APP_VERSION: VERSION そのまま。実行ファイルの -X main.version と成果物の名前に入る
+#    （nightly は正式版でないとアプリが分かる。更新・ライセンスの確認の扱いが変わる）
+#  - NUM_VERSION: 数値の X.Y.Z（APP_VERSION の先頭の数字だけ）。exe・インストーラーのリソース、Info.plist、Android の versionName に入る
+#    （これらは数字 3 つ以外を受け付けない）。正規表現で切り出すので、1.0.73-nightly.20261213 が 0.0.0 に落ちることはない
+#    （確かめ: .github/scripts/taskfile-version_test.sh）
+# コマンドラインの VERSION は、各 Taskfile の先頭の vars からは見えず、include 側の vars からだけ見えるため、ここで定義する。
 includes:
   common: ./build/Taskfile.yml
   windows:
     taskfile: ./build/windows/Taskfile.yml
-    # 版の既定値（main.go の version・build/config.yml と揃える）。コマンドラインの VERSION を上書きとして使うため、ここで定義する。
     vars:
       APP_VERSION: '{{.VERSION | default "0.0.0"}}'
-  # macOS 版（.app の zip）。windows と同じ理由で APP_VERSION をここに置く。macOS 上でだけ動かす（README.md「macOS」）。
+      NUM_VERSION: '{{regexFind "^[0-9]+\\.[0-9]+\\.[0-9]+" (.VERSION | default "0.0.0")}}'
+  # macOS 版（署名・公証した .app の zip）。windows と同じ理由で版をここに置く。macOS 上でだけ動かす（README.md「macOS」）。
   darwin:
     taskfile: ./build/darwin/Taskfile.yml
     vars:
       APP_VERSION: '{{.VERSION | default "0.0.0"}}'
+      NUM_VERSION: '{{regexFind "^[0-9]+\\.[0-9]+\\.[0-9]+" (.VERSION | default "0.0.0")}}'
   # Android 版（docs/environment/android.md）。APP_ID は build/config.yml の productIdentifier と同じ。
-  # APP_VERSION は windows と同じ理由でここに置く（VERSION を渡さなければ 0.0.0）。versionName・versionCode は VERSION から決まる。
+  # 版は windows と同じ理由でここに置く（VERSION を渡さなければ 0.0.0）。versionName・versionCode は NUM_VERSION から決まる。
   android:
     taskfile: ./build/android/Taskfile.yml
     vars:
       APP_ID: jp.ousias.hitomado
       APP_VERSION: '{{.VERSION | default "0.0.0"}}'
+      NUM_VERSION: '{{regexFind "^[0-9]+\\.[0-9]+\\.[0-9]+" (.VERSION | default "0.0.0")}}'
 
 tasks:
   build:
@@ -34,7 +43,7 @@ tasks:
       - task: "{{.GOOS}}:build"
 
   package:
-    summary: Builds the Windows installer / the macOS .app and zip (VERSION=X.Y.Z)
+    summary: Builds the Windows installer / the macOS .app and zip (VERSION=X.Y.Z or X.Y.Z-nightly.YYYYMMDD[.N])
     cmds:
       - task: "{{.GOOS}}:package"
 
@@ -72,9 +81,10 @@ tasks:
         dir: frontend
 
   test:
-    summary: Runs the Go and frontend tests
+    summary: Runs the Go and frontend tests, and the release scripts' tests
     cmds:
       - go test ./...
+      - bash .github/scripts/release-scripts_test.sh
       - cmd: bun test
         dir: frontend
 

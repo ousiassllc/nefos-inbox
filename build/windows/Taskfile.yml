@@ -18,8 +18,8 @@ tasks:
           DEV:
             ref: .DEV
     preconditions:
-      - sh: '{{if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+$" .APP_VERSION}}true{{else}}false{{end}}'
-        msg: "VERSION must look like X.Y.Z (no leading v), got '{{.APP_VERSION}}'"
+      - sh: '{{if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-nightly\\.[0-9]{8}(\\.[0-9]+)?)?$" .APP_VERSION}}true{{else}}false{{end}}'
+        msg: "VERSION must look like X.Y.Z or X.Y.Z-nightly.YYYYMMDD[.N] (no leading v), got '{{.APP_VERSION}}'"
     cmds:
       - task: generate:syso
         vars:
@@ -49,15 +49,15 @@ tasks:
     summary: Packs the already built bin/nefos-inbox.exe into the per-user NSIS installer (needs makensis)
     dir: build/windows/nsis
     preconditions:
-      - sh: '{{if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+$" .APP_VERSION}}true{{else}}false{{end}}'
-        msg: "VERSION must look like X.Y.Z (no leading v), got '{{.APP_VERSION}}'"
+      - sh: '{{if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-nightly\\.[0-9]{8}(\\.[0-9]+)?)?$" .APP_VERSION}}true{{else}}false{{end}}'
+        msg: "VERSION must look like X.Y.Z or X.Y.Z-nightly.YYYYMMDD[.N] (no leading v), got '{{.APP_VERSION}}'"
     cmds:
       # WebView2 ランタイムが無い PC 向けに、インストーラーへ Microsoft のブートストラッパーを同梱する（実行時に取得済みなら何もしない）。
       - wails3 generate webview2bootstrapper -dir "{{.ROOT_DIR}}/build/windows/nsis"
       # 取得に失敗して空（または無い）ままだと、WebView2 の無い PC で空のブートストラッパーを実行する installer になる。
       - '[ -s MicrosoftEdgeWebview2Setup.exe ] || { echo "MicrosoftEdgeWebview2Setup.exe is missing or empty" >&2; exit 1; }'
       # NSIS の File は区切りが / と \ の混在だと Windows で見つけられないため、パスは OS の区切りにそろえる。
-      - makensis -V2 -DVERSION={{.APP_VERSION}} -DARG_EXE="{{fromSlash (printf "%s/%s/%s.exe" .ROOT_DIR .BIN_DIR .APP_NAME)}}" -DOUTFILE="{{fromSlash (printf "%s/%s/%s-v%s-windows-amd64-setup.exe" .ROOT_DIR .BIN_DIR .APP_NAME .APP_VERSION)}}" project.nsi
+      - makensis -V2 -DVERSION={{.NUM_VERSION}} -DARG_EXE="{{fromSlash (printf "%s/%s/%s.exe" .ROOT_DIR .BIN_DIR .APP_NAME)}}" -DOUTFILE="{{fromSlash (printf "%s/%s/%s-v%s-windows-amd64-setup.exe" .ROOT_DIR .BIN_DIR .APP_NAME .APP_VERSION)}}" project.nsi
 
   generate:info:
     summary: Writes the Windows version resource (info.generated.json) with the release version
@@ -66,7 +66,7 @@ tasks:
       # Windows の task には cat などの外部コマンドが無いので、組み込みの printf だけで書く。
       - >-
         printf '{"fixed":{"file_version":"%s","product_version":"%s"},"info":{"0409":{"FileVersion":"%s","ProductVersion":"%s","CompanyName":"Ousias","FileDescription":"Nefos Inbox - multi-account Gmail inbox","LegalCopyright":"Nefos Inbox contributors, AGPL-3.0","ProductName":"Nefos Inbox","Comments":"https://github.com/ousiassllc/nefos-inbox"}}}\n'
-        '{{.APP_VERSION}}' '{{.APP_VERSION}}' '{{.APP_VERSION}}' '{{.APP_VERSION}}'
+        '{{.NUM_VERSION}}' '{{.NUM_VERSION}}' '{{.NUM_VERSION}}' '{{.NUM_VERSION}}'
         > info.generated.json
 
   generate:syso:

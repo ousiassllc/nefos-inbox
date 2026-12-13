@@ -65,8 +65,8 @@ tasks:
     env:
       PRODUCTION: '{{.PRODUCTION | default "false"}}'
     preconditions:
-      - sh: '{{if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+$" .APP_VERSION}}true{{else}}false{{end}}'
-        msg: "VERSION must look like X.Y.Z (no leading v), got '{{.APP_VERSION}}'"
+      - sh: '{{if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-nightly\\.[0-9]{8}(\\.[0-9]+)?)?$" .APP_VERSION}}true{{else}}false{{end}}'
+        msg: "VERSION must look like X.Y.Z or X.Y.Z-nightly.YYYYMMDD[.N] (no leading v), got '{{.APP_VERSION}}'"
       - sh: '{{if and (eq (.E2E | default "false") "true") (eq (.PRODUCTION | default "false") "true")}}false{{else}}true{{end}}'
         msg: "E2E=true cannot be combined with PRODUCTION=true (the E2E mode must never reach a release build)"
 
@@ -156,7 +156,7 @@ tasks:
       - |
         cd build/android
         chmod +x ./gradlew
-        ./gradlew -PappVersion={{.APP_VERSION}} testDebugUnitTest
+        ./gradlew -PappVersion={{.NUM_VERSION}} testDebugUnitTest
 
   e2e:apk:
     summary: Builds the E2E debug APK (tag e2e; seeded fake Gmail) as bin/nefos-inbox-e2e.apk for the emulator of the host arch
@@ -261,7 +261,7 @@ tasks:
         # The exec bit is lost when gradlew is extracted from the embedded
         # build assets, so restore it before invoking the wrapper.
         chmod +x ./gradlew
-        ./gradlew -PappVersion={{.APP_VERSION}} assembleDebug
+        ./gradlew -PappVersion={{.NUM_VERSION}} assembleDebug
         mkdir -p "../../{{.BIN_DIR}}"
         cp app/build/outputs/apk/debug/app-debug.apk "../../{{.BIN_DIR}}/{{.APP_NAME}}-debug.apk"
         echo "Debug APK created: {{.BIN_DIR}}/{{.APP_NAME}}-debug.apk"
@@ -280,7 +280,7 @@ tasks:
         chmod +x ./gradlew
         # Only the (non-secret) version goes on the command line. The keystore passwords are read by
         # Gradle from the environment so they never show up in `ps` or in the build log.
-        ./gradlew -PappVersion={{.APP_VERSION}} assembleRelease
+        ./gradlew -PappVersion={{.NUM_VERSION}} assembleRelease
         mkdir -p "../../{{.BIN_DIR}}"
         cp app/build/outputs/apk/release/app-release.apk "../../{{.BIN_DIR}}/{{.APP_NAME}}.apk"
         echo "Release APK created: {{.BIN_DIR}}/{{.APP_NAME}}.apk"
@@ -294,7 +294,7 @@ tasks:
       - |
         cd build/android
         chmod +x ./gradlew
-        ./gradlew -PappVersion={{.APP_VERSION}} bundleDebug
+        ./gradlew -PappVersion={{.NUM_VERSION}} bundleDebug
         mkdir -p "../../{{.BIN_DIR}}"
         cp app/build/outputs/bundle/debug/app-debug.aab "../../{{.BIN_DIR}}/{{.APP_NAME}}-debug.aab"
         echo "Debug AAB created: {{.BIN_DIR}}/{{.APP_NAME}}-debug.aab"
@@ -311,7 +311,7 @@ tasks:
       - |
         cd build/android
         chmod +x ./gradlew
-        ./gradlew -PappVersion={{.APP_VERSION}} bundleRelease
+        ./gradlew -PappVersion={{.NUM_VERSION}} bundleRelease
         mkdir -p "../../{{.BIN_DIR}}"
         cp app/build/outputs/bundle/release/app-release.aab "../../{{.BIN_DIR}}/{{.APP_NAME}}.aab"
         echo "Release AAB created: {{.BIN_DIR}}/{{.APP_NAME}}.aab"
@@ -332,7 +332,7 @@ tasks:
   verify:
     summary: Checks bin/nefos-inbox.apk (package, version, permissions, backup, signature). Pass APK=<path> to check another file
     cmds:
-      - bash build/android/scripts/verify-apk.sh "{{.APK | default (printf "%s/%s.apk" .BIN_DIR .APP_NAME)}}" "{{.APP_ID}}" "{{.APP_VERSION}}" "{{.SDK_ROOT}}"
+      - bash build/android/scripts/verify-apk.sh "{{.APK | default (printf "%s/%s.apk" .BIN_DIR .APP_NAME)}}" "{{.APP_ID}}" "{{.NUM_VERSION}}" "{{.SDK_ROOT}}"
 
   generate:android:overlay:
     internal: true
