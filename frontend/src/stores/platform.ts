@@ -17,6 +17,7 @@ const DEFAULT_CAPABILITIES: Capabilities = {
   supportsMcp: true,
   supportsTray: true,
   supportsAutoUpdate: true,
+  supportsLicense: true,
   supportsWindowState: true,
   singleInstance: true,
   touchUi: false,
@@ -38,6 +39,7 @@ export const usePlatformStore = defineStore('platform', () => {
   const supportsMcp = computed(() => capabilities.value.supportsMcp)
   const supportsTray = computed(() => capabilities.value.supportsTray)
   const supportsAutoUpdate = computed(() => capabilities.value.supportsAutoUpdate)
+  const supportsLicense = computed(() => capabilities.value.supportsLicense)
   const supportsWindowState = computed(() => capabilities.value.supportsWindowState)
   const singleInstance = computed(() => capabilities.value.singleInstance)
   /** タッチ操作中心の画面（幅に応じて 1 画面ずつ進む表示・44px のタップ領域）。Android だけ true。 */
@@ -64,6 +66,7 @@ export const usePlatformStore = defineStore('platform', () => {
     supportsMcp,
     supportsTray,
     supportsAutoUpdate,
+    supportsLicense,
     supportsWindowState,
     singleInstance,
     touchUi,

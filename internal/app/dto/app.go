@@ -10,7 +10,7 @@ type InboxFilter struct {
 type AppInfo struct {
 	Version            string `json:"version"`
 	UpdateCheckEnabled bool   `json:"updateCheckEnabled"`
-	// AutoUpdateSupported はこのビルドが新しい版のダウンロードと入れ替えを行えるか（Windows 版。NF-D03）。
+	// AutoUpdateSupported はこのビルドが新しい版のダウンロードと入れ替えを行えるか（正式版の Windows・macOS 版で、更新用の公開鍵がある。NF-D03）。
 	AutoUpdateSupported bool `json:"autoUpdateSupported"`
 	// AutoUpdateEnabled は自動アップデートの設定（既定オン。AutoUpdateSupported が false のときは常に false）。
 	AutoUpdateEnabled bool   `json:"autoUpdateEnabled"`
@@ -21,11 +21,15 @@ type AppInfo struct {
 	NotifyScope string `json:"notifyScope"`
 }
 
-// UpdateInfo は新バージョン確認の結果。
+// UpdateInfo は新バージョン確認の結果（L-04）。
 type UpdateInfo struct {
-	Available bool   `json:"available"`
-	Version   string `json:"version,omitempty"`
-	URL       string `json:"url,omitempty"`
+	Available      bool   `json:"available"`
+	Version        string `json:"version,omitempty"`
+	CurrentVersion string `json:"currentVersion,omitempty"`
+	// Notes はリリースノート（Markdown のテキスト）。
+	Notes string `json:"notes,omitempty"`
+	// Size は更新ファイルの大きさ（バイト）。
+	Size int64 `json:"size,omitempty"`
 }
 
 // UpdateStatus は自動アップデートの状態。Stage は none／downloading／ready／failed。

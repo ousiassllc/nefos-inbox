@@ -11,7 +11,7 @@ import { useUiStore } from '../../src/stores/ui'
 // happy-dom にはレイアウトが無いので、タブ行（幅 324）とタブ（1 つ 100 幅、順に並ぶ）の座標を差し込む。
 const TAB_WIDTH = 100
 const LIST_WIDTH = 324
-const TAB_COUNT = 7 // MCP のタブがある OS（Windows・Linux・macOS）: accounts oauth signature ai mcp logs general
+const TAB_COUNT = 8 // MCP・ライセンスのタブがある OS（Windows・macOS）: accounts oauth signature ai mcp logs license general
 
 const proto = HTMLElement.prototype
 const originals = (['offsetLeft', 'offsetWidth', 'clientWidth'] as const).map(
@@ -94,12 +94,12 @@ describe('SettingsDialog のタブ行（390 幅）', () => {
     ui.openSettings('accounts')
     await flushPromises()
     expect(list()?.scrollLeft).toBe(0)
-    ui.settingsTab = 'general' // 7 番目（offsetLeft 600・右端 700）
+    ui.settingsTab = 'general' // 8 番目（offsetLeft 700・右端 800）
     await flushPromises()
-    expect(list()?.scrollLeft).toBe(700 - LIST_WIDTH)
-    ui.settingsTab = 'logs' // 6 番目（500〜600）はすでに窓（376〜700）の中
+    expect(list()?.scrollLeft).toBe(800 - LIST_WIDTH)
+    ui.settingsTab = 'logs' // 6 番目（500〜600）はすでに窓（476〜800）の中
     await flushPromises()
-    expect(list()?.scrollLeft).toBe(700 - LIST_WIDTH)
+    expect(list()?.scrollLeft).toBe(800 - LIST_WIDTH)
     ui.settingsTab = 'oauth' // 2 番目（100〜200）は窓の左にはみ出している
     await flushPromises()
     expect(list()?.scrollLeft).toBe(100)

@@ -19,8 +19,8 @@ const (
 
 // NewLauncher は NSIS インストーラーをサイレントで、親（このアプリ）が終了しても生き続ける別プロセスとして起動する。
 func NewLauncher() Launcher {
-	return func(installer string, opts LaunchOptions) error {
-		cmd := exec.Command(installer, installerArgs(opts)...) //nolint:gosec // 照合済みの更新ファイルのパスと固定の引数
+	return func(installer string) error {
+		cmd := exec.Command(installer, installerArgs()...) //nolint:gosec // 照合済みの更新ファイルのパスと固定の引数
 		cmd.SysProcAttr = &syscall.SysProcAttr{
 			CreationFlags: detachedProcess | createNewProcessGroup,
 			HideWindow:    true,

@@ -49,7 +49,12 @@ const (
 	AIFailed            = "AI_FAILED"
 	Cancelled           = "CANCELLED"
 	Unsupported         = "UNSUPPORTED"
-	Internal            = "INTERNAL"
+	// ライセンス（ousiass-license。L-01）。通信できないときは OFFLINE。
+	LicenseInvalidKey  = "LICENSE_INVALID_KEY"  // キーが正しくない・この製品のキーではない
+	LicenseInactive    = "LICENSE_INACTIVE"     // キーが止まっている（details.inactiveReason）
+	LicenseDeviceLimit = "LICENSE_DEVICE_LIMIT" // 台数の上限（details.devices・details.maxDevices。L-02）
+	LicenseUnavailable = "LICENSE_UNAVAILABLE"  // このビルドではライセンスを確認できない
+	Internal           = "INTERNAL"
 )
 
 // Details の reason（AppError の補足）。画面が専用の案内を出すもの。

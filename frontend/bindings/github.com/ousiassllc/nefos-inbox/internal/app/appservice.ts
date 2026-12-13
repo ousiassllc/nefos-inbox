@@ -23,8 +23,10 @@ export function AckBeforeQuit(): $CancellablePromise<void> {
 }
 
 /**
- * CheckForUpdate は更新確認を今すぐ行う。新しい版があり自動アップデートが有効なら、更新ファイルのダウンロードと照合も始める（応答は待たない）。
- * 無効のとき（アプリ内の更新確認を持たない OS を含む）、および dev・ローカルビルド（版 update.DevVersion）のときは通信せず {available:false}。
+ * CheckForUpdate は更新確認を今すぐ行う（手動。L-03 の「更新を確認」。サーバーには manual として伝わる）。新しい版があり自動アップデートが
+ * 有効なら、更新ファイルのダウンロードと検証も始める（応答は待たない）。無効のとき（アプリ内の更新確認を持たない OS を含む）、
+ * および開発ビルド・nightly・更新用の公開鍵が無いビルドのときは通信せず {available:false}。失敗は OFFLINE（更新を確認できませんでした）。
+ * ライセンスを有効にしていないときは VALIDATION（キーが無いと更新を確認できない）。
  */
 export function CheckForUpdate(): $CancellablePromise<dto$0.UpdateInfo> {
     return $Call.ByID(3814996563);
@@ -45,6 +47,13 @@ export function GetInboxFilter(): $CancellablePromise<dto$0.InboxFilter> {
 }
 
 /**
+ * GetUpdateOffer は知らせるべき新しい版を返す（通信しない。起動時の確認の結果の読み出し）。「あとで」にした版は {available:false}。
+ */
+export function GetUpdateOffer(): $CancellablePromise<dto$0.UpdateInfo> {
+    return $Call.ByID(3400190024);
+}
+
+/**
  * GetUpdateStatus は自動アップデートの現在の状態（ダウンロード中・入れ替え待ち・失敗・なし）を返す。
  */
 export function GetUpdateStatus(): $CancellablePromise<dto$0.UpdateStatus> {
@@ -52,16 +61,25 @@ export function GetUpdateStatus(): $CancellablePromise<dto$0.UpdateStatus> {
 }
 
 /**
- * RestartToUpdate は「再起動して更新」。ダウンロードと照合が済んだ更新があるときに、アプリを終了して入れ替え、
- * インストール後に起動し直す。送信中・下書きの保存中は VALIDATION（入れ替えない）。
+ * InstallUpdate は「今すぐ更新」（L-04）。知らせた新しい版をダウンロードして検証し（済んでいれば省く）、アプリを終了して入れ替える。
+ * 検証に合わなければ入れ替えない（VALIDATION。今の版のまま使える）。送信中・下書きの保存中も VALIDATION。
+ */
+export function InstallUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(818079625);
+}
+
+/**
+ * RestartToUpdate は「再起動して更新」。ダウンロードと検証が済んだ更新があるときに、アプリを終了して入れ替え、
+ * 新しい版を起動する。送信中・下書きの保存中は VALIDATION（入れ替えない）。
  */
 export function RestartToUpdate(): $CancellablePromise<void> {
     return $Call.ByID(7394412);
 }
 
 /**
- * SetAutoUpdateEnabled は自動アップデートのオン／オフを保存する。オフにすると、用意済みの更新ファイルを捨て、
- * 以後は新しい版のリンクを出すだけになる。入れ替えを行わないビルドでは UNSUPPORTED。
+ * SetAutoUpdateEnabled は自動アップデート（新しい版を先にダウンロードして検証しておく）のオン／オフを保存する。
+ * オフにすると、用意済みの更新ファイルを捨て、以後は「今すぐ更新」を押したときにダウンロードを始める。
+ * 入れ替えを行わないビルドでは UNSUPPORTED。
  */
 export function SetAutoUpdateEnabled(enabled: boolean): $CancellablePromise<void> {
     return $Call.ByID(2080603962, enabled);
@@ -91,8 +109,16 @@ export function SetSendConfirmEnabled(enabled: boolean): $CancellablePromise<voi
 }
 
 /**
- * SetUpdateCheckEnabled は更新確認のオン／オフを保存する。アプリ内の更新確認を持たない OS（Android）では UNSUPPORTED。
+ * SetUpdateCheckEnabled は更新確認のオン／オフを保存する。オフなら通信せず、用意済みの更新も入れ替えない。
+ * アプリ内の更新確認を持たない OS（Android）では UNSUPPORTED。
  */
 export function SetUpdateCheckEnabled(enabled: boolean): $CancellablePromise<void> {
     return $Call.ByID(2571316087, enabled);
+}
+
+/**
+ * SkipUpdate は「あとで」（L-04）。同じ版は次の起動まで知らせず、skipped を報告する。
+ */
+export function SkipUpdate(version: string): $CancellablePromise<void> {
+    return $Call.ByID(2701851859, version);
 }

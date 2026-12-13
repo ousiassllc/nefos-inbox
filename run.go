@@ -26,6 +26,7 @@ import (
 	appevents "github.com/ousiassllc/nefos-inbox/internal/events"
 	"github.com/ousiassllc/nefos-inbox/internal/gmail"
 	"github.com/ousiassllc/nefos-inbox/internal/headless"
+	"github.com/ousiassllc/nefos-inbox/internal/licensing"
 	"github.com/ousiassllc/nefos-inbox/internal/localai"
 	"github.com/ousiassllc/nefos-inbox/internal/logging"
 	"github.com/ousiassllc/nefos-inbox/internal/notify"
@@ -38,7 +39,7 @@ import (
 	"github.com/ousiassllc/nefos-inbox/internal/update"
 )
 
-// applyUpdateTimeout は終了時の更新の入れ替え（設定の読み取りとインストーラーの起動）に掛ける時間の上限。
+// applyUpdateTimeout は終了時の更新の入れ替え（macOS の .app の差し替えまで含む）を始める処理に掛ける時間の上限。
 const applyUpdateTimeout = 5 * time.Second
 
 // run は composition root。Wails アプリを最初に作る（多重起動の判定は application.New の中で行われ、
@@ -137,13 +138,16 @@ func run() error {
 	defer stopIdP()
 	flow := oauth.NewFlow(oauthOpts)
 
-	// 自動アップデート（NF-D03）は入れ替えを行えるビルド（Windows）の、リリース版（版が 0.0.0 でない）だけ。
+	// ライセンスの確認と更新は ousiass-license 経由（#558）。Android・E2E 用ビルド（ネットワークに出さない）は基盤を使わない。
+	lic := newLicensing(caps, version, logger)
+	// 自動アップデート（NF-D03）は入れ替えを行えるビルド（Windows・macOS）の、正式版（X.Y.Z。開発ビルド・nightly は対象外）で、
+	// 更新用の公開鍵がある場合だけ。
 	busy := &appdeps.Busy{}
 	var updates *update.Manager
-	if caps.SupportsAutoUpdate && update.AutoInstallSupported && !update.IsDev(version) {
+	if caps.SupportsAutoUpdate && update.AutoInstallSupported && lic.Info().UpdateOff == licensing.UpdateOn {
 		updatesDir := filepath.Join(dir, updatecore.DirName)
 		updates = update.NewManager(update.ManagerOptions{
-			Fetcher: update.NewStager(update.StagerOptions{Dir: updatesDir, UserAgent: "NefosInbox/" + version}),
+			Fetcher: update.NewStager(lic, updatesDir),
 			Launch:  update.NewLauncher(),
 			Busy:    busy.Active,
 			OnChange: func(st update.State) {
@@ -166,8 +170,8 @@ func run() error {
 
 	deps := &app.Deps{
 		Store: st, Gmail: gm, Secrets: sec, OAuth: flow, OAuthTracker: oauthTracker, Sync: sched, Notifier: notifier,
-		Update:  update.NewGitHub(update.Options{UserAgent: "NefosInbox/" + version}),
-		Updates: updates, Busy: busy,
+		Licensing: lic,
+		Updates:   updates, Busy: busy,
 		Events: events, Clock: clk,
 		Files:   platform.NewFiles(wapp, func() application.Window { return win }),
 		Browser: platform.NewBrowser(wapp),
@@ -209,6 +213,7 @@ func run() error {
 			cancel()
 			loops.Wait()
 			svc.MCP.Shutdown()
+			svc.License.Shutdown()
 			// ローカルAIの停止（Ollama の終了待ち。最長 3 秒ほど）は同期の停止と並べて走らせ、同期の停止が猶予（ShutdownGrace）を食われないようにする。
 			localClosed := make(chan struct{})
 			go func() {
@@ -249,9 +254,10 @@ func run() error {
 }
 
 // startBackground は MCP サーバー（OS が持ち、設定でオンのときだけ）・同期ワーカー（needs_reauth 以外）・
-// 更新確認ループ（OS が持つときだけ）を起動する。
+// ライセンスの確認ループ・更新確認ループ（更新を行えるビルドだけ）を起動する。
 func startBackground(ctx context.Context, d *app.Deps, svc *app.Services, loops *sync.WaitGroup, logger *slog.Logger) {
-	svc.MCP.Start(ctx) // OS が持ち、設定でオンのときだけ待ち受ける（既定はオフ。Android では保存値がオンでも待ち受けない）
+	svc.MCP.Start(ctx)     // OS が持ち、設定でオンのときだけ待ち受ける（既定はオフ。Android では保存値がオンでも待ち受けない）
+	svc.License.Start(ctx) // 起動時と 24 時間ごとのライセンスの確認（基盤を使えないときは何もしない。利用は止めない）
 	accounts, err := d.Store.ListAccounts(ctx)
 	if err != nil {
 		logger.Error("list accounts failed", "err", err.Error())
@@ -267,7 +273,7 @@ func startBackground(ctx context.Context, d *app.Deps, svc *app.Services, loops 
 	if !e2e.Enabled {
 		d.Background.ScheduleSync(len(accounts) > 0)
 	}
-	if !d.Capabilities.SupportsAutoUpdate {
+	if d.Updates == nil { // 更新を行わないビルド（Android・開発ビルド・nightly・更新用の公開鍵が無いビルド・Linux）
 		return
 	}
 	loops.Add(1)

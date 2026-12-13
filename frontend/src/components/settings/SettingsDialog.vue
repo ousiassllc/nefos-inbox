@@ -13,7 +13,9 @@ import { revealInline } from '../ui/revealInline'
 import AccountsSettings from './accounts/AccountsSettings.vue'
 import AIProviders from './ai/providers/AIProviders.vue'
 import GeneralSettings from './GeneralSettings.vue'
+import UpdateDialog from './general/UpdateDialog.vue'
 import LogSettings from './LogSettings.vue'
+import LicenseSettings from './license/LicenseSettings.vue'
 import McpSettings from './McpSettings.vue'
 import OAuthClientsSettings from './oauth/OAuthClientsSettings.vue'
 import SignatureSettings from './SignatureSettings.vue'
@@ -23,7 +25,7 @@ const settingsStore = useSettingsStore()
 const platform = usePlatformStore()
 const layout = useLayoutStore()
 
-// MCP サーバーを持たない OS（Android）では MCP のタブを出さない。
+// MCP サーバーを持たない OS（Android）では MCP のタブを、ライセンスの対象外の OS（Android）ではライセンスのタブを出さない。
 const tabs = computed(() => [
   { value: 'accounts', label: msg.tabs.accounts, component: AccountsSettings },
   { value: 'oauth', label: msg.tabs.oauthClients, component: OAuthClientsSettings },
@@ -31,6 +33,9 @@ const tabs = computed(() => [
   { value: 'ai', label: msg.tabs.ai, component: AIProviders },
   ...(platform.supportsMcp ? [{ value: 'mcp', label: msg.tabs.mcp, component: McpSettings }] : []),
   { value: 'logs', label: msg.tabs.logs, component: LogSettings },
+  ...(platform.supportsLicense
+    ? [{ value: 'license', label: msg.tabs.license, component: LicenseSettings }]
+    : []),
   { value: 'general', label: msg.tabs.general, component: GeneralSettings },
 ])
 
@@ -93,6 +98,8 @@ watch(open, (isOpen) => {
         <component :is="t.component" />
       </TabsContent>
     </TabsRoot>
+    <!-- 手動の更新確認の結果（「一般」の今すぐ確認・「ライセンス」の更新を確認）。 -->
+    <UpdateDialog />
   </BaseDialog>
 </template>
 

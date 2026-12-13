@@ -7,7 +7,10 @@ const (
 	SyncUpdated      = "sync:updated"
 	AccountStatus    = "account:status"
 	NotifyOpenThread = "notify:open-thread"
-	UpdateAvailable  = "update:available"
+	// UpdateAvailable は新しい版（ousiass-license）が見つかったとき（ペイロード UpdateAvailablePayload。「あとで」にした版は出さない）。
+	UpdateAvailable = "update:available"
+	// LicenseStatus はライセンスの状態が変わったとき（有効化・解除・定期の確認。ペイロード dto.LicenseStatus）。
+	LicenseStatus = "license:status"
 	// UpdateStatus は自動アップデートの進み（ダウンロード中・入れ替え待ち・失敗・なし）が変わったとき（ペイロード UpdateStatusPayload）。
 	UpdateStatus = "update:status"
 	// LocalAIStatus はローカル AI（Ollama）の導入・取得・起動の状態が変わったとき（ペイロード dto.LocalAIStatus。進捗は 250ms に 1 回まで。#458）。
@@ -37,17 +40,21 @@ type OpenThreadPayload struct {
 	ThreadID  string `json:"threadId"`
 }
 
-// UpdateAvailablePayload は新バージョン検出。
+// UpdateAvailablePayload は新バージョン検出（L-04 のお知らせ）。
 type UpdateAvailablePayload struct {
-	Version string `json:"version"`
-	URL     string `json:"url"`
+	Version        string `json:"version"`
+	CurrentVersion string `json:"currentVersion"`
+	// Notes はリリースノート（Markdown のテキスト）。
+	Notes string `json:"notes"`
+	// Size は更新ファイルの大きさ（バイト）。
+	Size int64 `json:"size"`
 }
 
 // 自動アップデートの段階（UpdateStatusPayload.Stage）。
 const (
 	UpdateStageNone        = "none"
 	UpdateStageDownloading = "downloading"
-	UpdateStageReady       = "ready" // ダウンロード・照合が済み、入れ替え待ち（「再起動して更新」を出す）
+	UpdateStageReady       = "ready" // ダウンロード・検証が済み、入れ替え待ち（「再起動して更新」を出す）
 	UpdateStageFailed      = "failed"
 )
 

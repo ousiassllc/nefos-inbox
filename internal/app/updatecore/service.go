@@ -1,4 +1,5 @@
-// Package updatecore は更新確認（NF-D03）と、Windows 版の自動アップデート（新しい版のダウンロード・照合・入れ替え）。
+// Package updatecore は ousiass-license 経由の更新確認（NF-D03）と、自動アップデート（新しい版のダウンロード・検証・入れ替え・結果の報告）。
+// 新しい版は利用者が確認してから入れる（自動では入れず、強制もしない）。
 // internal/app のファイル数・行数の上限のためサブパッケージにしている（AIService の aicore と同じ）。
 // AppService（バインディング）と main の終了処理・定期確認ループが使う。
 package updatecore
@@ -8,16 +9,18 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/ousiassllc/nefos-inbox/internal/app/apperr"
 	"github.com/ousiassllc/nefos-inbox/internal/app/deps"
 	"github.com/ousiassllc/nefos-inbox/internal/app/dto"
 	"github.com/ousiassllc/nefos-inbox/internal/events"
+	"github.com/ousiassllc/nefos-inbox/internal/licensing"
 	"github.com/ousiassllc/nefos-inbox/internal/store"
 	"github.com/ousiassllc/nefos-inbox/internal/update"
 )
 
-// DirName はデータフォルダの下の、更新ファイル（ダウンロードしたインストーラー）の保存先フォルダ名。
+// DirName はデータフォルダの下の、更新ファイル（ダウンロードしたインストーラー・zip）と入れ替えの記録の保存先フォルダ名。
 const DirName = "updates"
 
 // Service は更新確認・自動アップデートの設定と操作。
@@ -56,7 +59,7 @@ func (s *Service) writeBool(ctx context.Context, key string, v bool) error {
 	return nil
 }
 
-// CheckEnabled は更新確認の設定（未設定は有効）。アプリ内の更新確認を持たない機能構成では、保存値にかかわらず常に無効。
+// CheckEnabled は更新確認の設定（未設定は有効）。アプリ内の更新確認を持たない機能構成（Android）では、保存値にかかわらず常に無効。
 func (s *Service) CheckEnabled(ctx context.Context) (bool, error) {
 	if !s.d.Capabilities.SupportsAutoUpdate {
 		return false, nil
@@ -74,14 +77,16 @@ func (s *Service) SetCheckEnabled(ctx context.Context, enabled bool) error {
 	}
 	if !enabled && s.d.Updates != nil {
 		s.d.Updates.Discard()
+		s.d.Updates.SetOffered(nil)
 	}
 	return nil
 }
 
-// Supported はこのビルドが新しい版の自動ダウンロードと入れ替えを行えるか（Windows のリリース版）。
+// Supported はこのビルドが新しい版のダウンロードと入れ替えを行えるか（正式版の Windows・macOS 版で、更新用の公開鍵がある）。
 func (s *Service) Supported() bool { return s.d.Updates != nil }
 
-// AutoEnabled は自動アップデートの設定（未設定は有効）。入れ替えを行わないビルドでは、保存値にかかわらず常に無効。
+// AutoEnabled は自動アップデートの設定（未設定は有効）。オンなら新しい版を先にダウンロードして検証しておく（入れ替えは利用者が選んだときだけ）。
+// 入れ替えを行わないビルドでは、保存値にかかわらず常に無効。
 func (s *Service) AutoEnabled(ctx context.Context) (bool, error) {
 	if s.d.Updates == nil {
 		return false, nil
@@ -90,7 +95,7 @@ func (s *Service) AutoEnabled(ctx context.Context) (bool, error) {
 }
 
 // SetAutoEnabled は自動アップデートのオン／オフを保存する。オフにすると、用意済みの更新ファイルを捨て、
-// 以後は新しい版のリンクを出すだけになる。入れ替えを行わないビルドでは UNSUPPORTED。
+// 以後は「今すぐ更新」を押したときにダウンロードを始める。入れ替えを行わないビルドでは UNSUPPORTED。
 func (s *Service) SetAutoEnabled(ctx context.Context, enabled bool) error {
 	if s.d.Updates == nil {
 		return apperr.New(apperr.Unsupported, "この端末では自動アップデートを使えません。")
@@ -104,35 +109,68 @@ func (s *Service) SetAutoEnabled(ctx context.Context, enabled bool) error {
 	return nil
 }
 
-// Check は更新確認を今すぐ行う。無効のとき（アプリ内の更新確認を持たない OS を含む）、および dev・ローカルビルド
-// （版 update.DevVersion）のときは通信せず {available:false}。新しい版があり自動アップデートが有効なら、
-// 更新ファイルのダウンロードと照合も始める（応答は待たない。進みは update:status で伝える）。
-func (s *Service) Check(ctx context.Context) (dto.UpdateInfo, error) {
-	if update.IsDev(s.d.Version) {
+// Check は更新の確認を行う。trigger は ousiass-license の集計に使う（startup・manual・periodic）。
+// 無効のとき（更新確認の設定がオフ・更新を行わないビルド・開発ビルド・nightly）は通信せず {available:false}。新しい版があれば覚えて
+// （Offer）、自動アップデートが有効なら、更新ファイルのダウンロードと検証も始める（応答は待たない。進みは update:status で伝える）。
+// 更新 API のエラーでライセンスは失効せず、アプリの利用も止めない。手動（TriggerManual）の失敗だけは呼び出し元へ返す。
+func (s *Service) Check(ctx context.Context, trigger licensing.UpdateTrigger) (dto.UpdateInfo, error) {
+	if s.d.Updates == nil || s.d.Licensing.Info().UpdateOff != licensing.UpdateOn {
 		return dto.UpdateInfo{}, nil
 	}
 	enabled, err := s.CheckEnabled(ctx)
 	if err != nil || !enabled {
 		return dto.UpdateInfo{}, err
 	}
-	rel, err := s.d.Update.Latest(ctx)
+	res, err := s.d.Licensing.CheckUpdate(ctx, trigger)
 	if err != nil {
-		return dto.UpdateInfo{}, apperr.FromInfra(err, "")
+		s.d.Updates.SetOffered(nil)
+		return dto.UpdateInfo{}, checkError(err)
 	}
 	if err := s.d.Store.SetSetting(ctx, store.SettingLastChecked, strconv.FormatInt(s.d.Clock.Now().UnixMilli(), 10)); err != nil {
 		s.log().Warn("最終確認日時の保存に失敗", "err", err)
 	}
-	if !update.IsNewer(s.d.Version, rel.Version) {
+	if !res.Available || res.Latest == nil || !update.IsNewer(s.d.Version, res.Latest.Version) {
+		s.d.Updates.SetOffered(nil)
 		return dto.UpdateInfo{}, nil
 	}
-	if s.d.Updates != nil {
-		if auto, err := s.AutoEnabled(ctx); err != nil {
-			s.log().Warn("自動アップデートの設定を読めません。リンクを出すだけにします", "err", err)
-		} else if auto {
-			s.d.Updates.PrepareAsync(rel)
-		}
+	rel := update.Release{Version: strings.TrimPrefix(res.Latest.Version, "v"), Update: *res.Latest}
+	s.d.Updates.SetOffered(&rel)
+	if trigger == licensing.TriggerManual {
+		s.d.Updates.Unskip(rel.Version) // 利用者が確認したので、「あとで」にした版でも見せる
 	}
-	return dto.UpdateInfo{Available: true, Version: rel.Version, URL: rel.URL}, nil
+	if auto, err := s.AutoEnabled(ctx); err != nil {
+		s.log().Warn("自動アップデートの設定を読めません。先読みしません", "err", err)
+	} else if auto && !s.d.Updates.IsSkipped(rel.Version) {
+		s.d.Updates.PrepareAsync(rel)
+	}
+	return s.info(rel), nil
+}
+
+func (s *Service) info(rel update.Release) dto.UpdateInfo {
+	return dto.UpdateInfo{Available: true, Version: rel.Version, CurrentVersion: s.d.Version, Notes: rel.Update.Notes, Size: rel.Update.Size}
+}
+
+// checkError は更新の確認の失敗を AppError にする。キーが無い（有効化していない）ときは、有効化を案内する。
+func checkError(err error) error {
+	switch {
+	case errors.Is(err, licensing.ErrNotActivated):
+		return apperr.Wrap(apperr.Validation, "ライセンスを有効にすると、更新を確認できます。", err)
+	case errors.Is(err, context.Canceled):
+		return apperr.Wrap(apperr.Cancelled, "キャンセルしました。", err)
+	}
+	return apperr.Wrap(apperr.Offline, "更新を確認できませんでした。", err)
+}
+
+// Offer は今知らせるべき新しい版（通信しない）。「あとで」にした版・更新を行わないビルドは {available:false}。
+func (s *Service) Offer() dto.UpdateInfo {
+	if s.d.Updates == nil {
+		return dto.UpdateInfo{}
+	}
+	rel, ok := s.d.Updates.Offered()
+	if !ok || s.d.Updates.IsSkipped(rel.Version) {
+		return dto.UpdateInfo{}
+	}
+	return s.info(rel)
 }
 
 // StatusPayload は Manager の状態を画面へ伝える形にする。入れ替え待ち > ダウンロード中 > 失敗 > なし の順で段階を決める。
@@ -158,50 +196,4 @@ func (s *Service) Status() dto.UpdateStatus {
 		return dto.UpdateStatus{Stage: events.UpdateStageNone}
 	}
 	return dto.UpdateStatus(StatusPayload(s.d.Updates.State()))
-}
-
-// RestartToUpdate は「再起動して更新」。ダウンロードと照合が済んだ更新があるときに、アプリを終了して入れ替え、
-// インストール後に起動し直す。送信中・下書きの保存中は VALIDATION（入れ替えない）。
-// 終了は未保存の下書きの保存を待ってから行う（トレイの「終了」と同じ）。
-func (s *Service) RestartToUpdate() error {
-	if s.d.Updates == nil {
-		return apperr.New(apperr.Unsupported, "この端末では自動アップデートを使えません。")
-	}
-	if err := s.d.Updates.RequestRestart(); err != nil {
-		switch {
-		case errors.Is(err, update.ErrBusy):
-			return apperr.Wrap(apperr.Validation, "送信中または下書きの保存中のため、いまは更新できません。終わってからもう一度お試しください。", err)
-		case errors.Is(err, update.ErrNoUpdate):
-			return apperr.Wrap(apperr.Validation, "更新の準備ができていません。", err)
-		}
-		return apperr.FromInfra(err, "")
-	}
-	if s.d.RequestQuit != nil {
-		s.d.RequestQuit()
-	}
-	return nil
-}
-
-// ApplyOnExit はアプリの終了時（main の終了処理。バインディングには出さない）に呼ぶ。入れ替え待ちの更新があり、
-// 利用者が「再起動して更新」を選んでいるか自動アップデートが有効なら、いま安全（送信中・下書きの保存中でない）なときに
-// インストーラーを起動する。起動したら true。失敗・安全でないときは記録するだけで、今の版のまま終了する。
-func (s *Service) ApplyOnExit(ctx context.Context) bool {
-	if s.d.Updates == nil {
-		return false
-	}
-	auto, err := s.AutoEnabled(ctx)
-	if err != nil {
-		s.log().Warn("自動アップデートの設定を読めません。入れ替えません", "err", err)
-		return false
-	}
-	started, err := s.d.Updates.ApplyOnExit(auto)
-	switch {
-	case errors.Is(err, update.ErrBusy):
-		s.log().Info("送信または下書きの保存の途中のため、更新の入れ替えを次の終了に回します")
-	case err != nil:
-		s.log().Error("更新の入れ替えを始められませんでした", "err", err)
-	case started:
-		s.log().Info("更新のインストーラーを起動しました")
-	}
-	return started
 }

@@ -5,12 +5,18 @@ import type { Banner, BannerKind } from '../src/stores/ui'
 const b = (kind: BannerKind, key: string = kind): Banner => ({ key, kind, message: key })
 
 describe('selectBanners', () => {
-  test('優先度順（オフライン → 要再接続 → 更新あり → 同期エラー）', () => {
+  test('優先度順（オフライン → 要再接続 → ライセンス → 更新あり → 同期エラー）', () => {
     const r = selectBanners(
-      [b('sync_error'), b('update'), b('needs_reauth', 'r1'), b('offline')],
+      [b('sync_error'), b('update'), b('license'), b('needs_reauth', 'r1'), b('offline')],
       10,
     )
-    expect(r.map((x) => x.kind)).toEqual(['offline', 'needs_reauth', 'update', 'sync_error'])
+    expect(r.map((x) => x.kind)).toEqual([
+      'offline',
+      'needs_reauth',
+      'license',
+      'update',
+      'sync_error',
+    ])
   })
 
   test('最大 2 件', () => {

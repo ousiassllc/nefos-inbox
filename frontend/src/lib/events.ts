@@ -8,6 +8,7 @@ export const EVENTS = {
   NOTIFY_OPEN_THREAD: 'notify:open-thread',
   UPDATE_AVAILABLE: 'update:available',
   UPDATE_STATUS: 'update:status',
+  LICENSE_STATUS: 'license:status',
   LOCAL_AI_STATUS: 'localai:status',
 } as const
 
@@ -29,12 +30,17 @@ export interface NotifyOpenThreadPayload {
   threadId: string
 }
 
+/** 新しい版のお知らせ（L-04）。「あとで」にした版は届かない。 */
 export interface UpdateAvailablePayload {
   version: string
-  url: string
+  currentVersion: string
+  /** リリースノート（Markdown のテキスト）。 */
+  notes: string
+  /** 更新ファイルの大きさ（バイト）。 */
+  size: number
 }
 
-/** 自動アップデートの進み（Windows 版）。ready は、ダウンロードと照合が済んで入れ替え待ちの状態。 */
+/** 自動アップデートの進み（Windows・macOS 版）。ready は、ダウンロードと検証が済んで入れ替え待ちの状態。 */
 export interface UpdateStatusPayload {
   stage: 'none' | 'downloading' | 'ready' | 'failed'
   version?: string

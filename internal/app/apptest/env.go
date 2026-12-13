@@ -40,7 +40,7 @@ type Env struct {
 	// Background は WorkManager・通知チャネル・通知の許可のフェイク。
 	Background *FakeBackground
 	Sync       *FakeSync
-	Update     *FakeUpdate
+	Licensing  *FakeLicensing
 	Secrets    *secrets.Memory
 	Clock      *clock.Fake
 	ChatGPT    *siwcfake.Fake
@@ -66,13 +66,13 @@ func NewEnv(tb testing.TB) *Env {
 	e := &Env{
 		Classifier: &FakeClassifier{},
 		Store:      st, Gmail: NewFakeGmail(), Flow: NewFakeFlow(), Files: &FakeFiles{}, Browser: &FakeBrowser{}, Paths: &FakePaths{},
-		Notifier: &FakeNotifier{}, Background: &FakeBackground{}, Events: NewFakeEmitter(), Update: &FakeUpdate{},
+		Notifier: &FakeNotifier{}, Background: &FakeBackground{}, Events: NewFakeEmitter(), Licensing: NewFakeLicensing(),
 		Secrets: secrets.NewMemory(), Clock: clk, ChatGPT: &siwcfake.Fake{Token: "chatgpt-access-token"}, //nolint:gosec // テスト用のダミー値
 	}
 	e.Sync = NewFakeSync(st, e.Gmail)
 	e.Deps = &app.Deps{
 		Store: st, Gmail: e.Gmail, Secrets: e.Secrets, OAuth: e.Flow, Sync: e.Sync, Notifier: e.Notifier, Background: e.Background,
-		Update: e.Update, Events: e.Events, Clock: e.Clock, Files: e.Files, Browser: e.Browser, Paths: e.Paths,
+		Licensing: e.Licensing, Events: e.Events, Clock: e.Clock, Files: e.Files, Browser: e.Browser, Paths: e.Paths,
 		AI: func(string, string, string, string) (ai.Provider, error) {
 			return nil, errors.New("apptest: Deps.AI が未設定です")
 		},

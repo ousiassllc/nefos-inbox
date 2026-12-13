@@ -6,16 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 
+	"github.com/ousiassllc/nefos-inbox/internal/licensing"
 	"github.com/ousiassllc/nefos-inbox/internal/logging"
 )
-
-// attemptFile は入れ替えのためにインストーラーを起動した版を記録するファイル（Dir 直下）。
-// 次の起動でも版が上がっていなければ、インストーラーが完了しなかったと分かる。
-const attemptFile = "last-attempt"
 
 var (
 	// ErrNoUpdate は入れ替え待ちの更新が無いことを表す。
@@ -30,17 +25,12 @@ var (
 	errLaunch = errors.New("update: インストーラーを起動できません")
 )
 
-// LaunchOptions はインストーラーの起動の指定。
-type LaunchOptions struct {
-	// Relaunch はインストール後にアプリを起動し直すか（「再起動して更新」）。終了時の入れ替えでは起動し直さない。
-	Relaunch bool
-}
+// Launcher は検証済みの更新ファイル file の入れ替えを始め、入れ替えたあとの新しい版の起動を頼む（アプリはこのあと終了する）。
+// Windows は NSIS インストーラーを、起動したプロセスが終わっても生き続ける別プロセスとして起動する（完了は待たない。
+// アプリが終了してからインストーラーが入れ替える）。macOS は zip を展開して .app を差し替える（launch_darwin.go）。
+type Launcher func(file string) error
 
-// Launcher は installer を、起動したプロセスが終わっても生き続ける別プロセスとして起動する。
-// 起動だけを行い、完了は待たない（アプリが終了してからインストーラーが入れ替える）。
-type Launcher func(installer string, opts LaunchOptions) error
-
-// Fetcher は Release の更新ファイルをダウンロードして照合する（*Stager が実装する）。
+// Fetcher は Release の更新ファイルをダウンロードして検証する（*Stager が実装する）。
 type Fetcher interface {
 	Stage(ctx context.Context, rel Release) (Staged, error)
 }
@@ -49,14 +39,14 @@ type Fetcher interface {
 type Failure struct {
 	Version string
 	Message string
-	// interrupted は「前回の入れ替えが完了しなかった」の失敗（起動時に設定し、noAuto と対）。ダウンロードの成功では消さない。
+	// interrupted は「前回の入れ替えが完了しなかった」の失敗（起動時に設定する）。ダウンロードの成功では消さない。
 	interrupted bool
 }
 
 // State は Manager の状態のスナップショット。
 type State struct {
 	Downloading string  // ダウンロード中の版。無ければ空
-	Staged      *Staged // 照合済みで入れ替え待ちの更新
+	Staged      *Staged // 検証済みで入れ替え待ちの更新
 	Failure     *Failure
 }
 
@@ -70,14 +60,15 @@ type ManagerOptions struct {
 	OnChange func(State)
 	// Current はいま実行している版。
 	Current string
-	// Dir はダウンロードの保存先（Stager と同じ）。起動時に、途中のファイルと古い版のインストーラーを消す。
+	// Dir はダウンロードの保存先（Stager と同じ）。起動時に、前の更新のファイルを消す（入れ替えの記録は残す）。
 	Dir    string
 	Logger *slog.Logger
 }
 
 // Manager は更新ファイルの用意（ダウンロード・照合）と入れ替えの指示を受け持つ。
-// 入れ替えは、利用者が「再起動して更新」を選んだとき、または次にアプリを終了するときに、
-// 送信中・下書きの保存中でなければ ApplyOnExit がインストーラーを起動して行う。
+// 入れ替えは、利用者が「今すぐ更新」「再起動して更新」を選んだ（RequestRestart）あと、アプリの終了時に、
+// 送信中・下書きの保存中でなければ ApplyOnExit が行う（自動では入れ替えない）。新しい版の知らせ（Offered）と、
+// 「あとで」にした版（Skip）もここに持つ（周期の確認と画面の操作で共有するため）。
 type Manager struct {
 	fetcher  Fetcher
 	launch   Launcher
@@ -85,6 +76,7 @@ type Manager struct {
 	onChange func(State)
 	current  string
 	dir      string
+	pending  *FilePending
 	log      *slog.Logger
 
 	ctx    context.Context
@@ -98,23 +90,25 @@ type Manager struct {
 	staged      *Staged
 	failure     *Failure
 	gen         int  // Discard のたびに増える（Discard をまたいだダウンロードの結果を捨てるため）
-	restart     bool // 「再起動して更新」が選ばれた（終了時にインストール後の起動し直しを付ける）
-	noAuto      bool // 前回の入れ替えが完了しなかった。終了時の自動入れ替えはせず、利用者の操作だけで試す
+	restart     bool // 「今すぐ更新」「再起動して更新」が選ばれた（終了時に入れ替える）
+	offered     *Release
+	skipped     map[string]bool // 「あとで」にした版（次の起動まで知らせない）
 }
 
-// NewManager は Manager を作る。Dir があれば、途中のダウンロードと、入れ替え済み・不要なインストーラーを消し、
-// 前回の入れ替えが完了していなかったか（記録した版が今の版より新しいまま）を調べる。
+// NewManager は Manager を作る。Dir があれば、前の更新のファイルを消し、前回の入れ替えが完了していなかったか
+// （入れ替えの記録の版が今の版より新しいまま）を調べる。
 func NewManager(o ManagerOptions) *Manager {
 	m := &Manager{
 		fetcher: o.Fetcher, launch: o.Launch, busy: o.Busy, onChange: o.OnChange,
-		current: o.Current, dir: o.Dir, log: o.Logger,
+		current: o.Current, dir: o.Dir, log: o.Logger, skipped: map[string]bool{},
 	}
 	if m.log == nil {
 		m.log = slog.Default()
 	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	if m.dir != "" {
-		cleanStaging(m.dir, m.current)
+		m.pending = NewFilePending(m.dir)
+		cleanStaging(m.dir)
 		m.checkLastAttempt()
 	}
 	return m
@@ -124,22 +118,6 @@ func NewManager(o ManagerOptions) *Manager {
 func (m *Manager) Close() {
 	m.cancel()
 	m.wg.Wait()
-}
-
-func (m *Manager) checkLastAttempt() {
-	path := filepath.Join(m.dir, attemptFile)
-	raw, err := os.ReadFile(path) //nolint:gosec // 保存先フォルダ内の固定名
-	if err != nil {
-		return
-	}
-	v := strings.TrimSpace(string(raw))
-	if !IsNewer(m.current, v) {
-		_ = os.Remove(path) // 入れ替えが済んだ
-		return
-	}
-	m.log.Warn("前回の更新の入れ替えが完了していません", "version", v, "current", m.current)
-	m.failure = &Failure{Version: v, Message: interruptedMessage, interrupted: true}
-	m.noAuto = true
 }
 
 // State は現在の状態を返す。
@@ -168,10 +146,10 @@ func (m *Manager) changed(st State) {
 	}
 }
 
-// Prepare は rel の更新ファイルをダウンロードして照合し、入れ替え待ちにする。同じ版が用意済みなら何もしない。
-// dev ビルド・今の版より新しくない版は ErrNotApplicable。失敗しても今の版のまま使い続けられる。
+// Prepare は rel の更新ファイルをダウンロードして検証し、入れ替え待ちにする。同じ版が用意済みなら何もしない。
+// 正式版でない版（dev ビルド・nightly）で動いているとき、今の版より新しくない版は ErrNotApplicable。失敗しても今の版のまま使い続けられる。
 func (m *Manager) Prepare(ctx context.Context, rel Release) (Staged, error) {
-	if IsDev(m.current) || !IsNewer(m.current, rel.Version) {
+	if !licensing.IsReleaseVersion(m.current) || !IsNewer(m.current, rel.Version) {
 		return Staged{}, ErrNotApplicable
 	}
 	m.prepareMu.Lock()
@@ -210,7 +188,7 @@ func (m *Manager) Prepare(ctx context.Context, rel Release) (Staged, error) {
 		return Staged{}, err
 	}
 	if m.failure != nil && !m.failure.interrupted {
-		m.failure = nil // 通信・ハッシュ不一致の失敗は、成功したら版にかかわらず消す
+		m.failure = nil // 通信・検証の失敗は、成功したら版にかかわらず消す
 	}
 	if m.staged != nil && m.staged.Path != staged.Path {
 		_ = os.Remove(m.staged.Path) // 古い版の用意済みファイル
@@ -241,6 +219,7 @@ func (m *Manager) PrepareAsync(rel Release) {
 }
 
 // Discard は用意済みの更新・失敗の表示・「再起動して更新」の指定を捨てる（自動アップデートをオフにしたとき）。
+// 知らせた新しい版（Offered）は残す（オフでも「今すぐ更新」で入れられる）。
 // ダウンロード中のものも、完了後に捨てる。
 func (m *Manager) Discard() {
 	m.mu.Lock()
@@ -263,8 +242,8 @@ func (m *Manager) discardLocked() {
 
 func (m *Manager) isBusy() bool { return m.busy != nil && m.busy() }
 
-// RequestRestart は「再起動して更新」。入れ替え待ちの更新があり、いま安全（送信中・下書きの保存中でない）なら、
-// 終了時にインストール後に起動し直す指定を立てる。呼び出し側はこのあとアプリを終了する。
+// RequestRestart は「今すぐ更新」「再起動して更新」。入れ替え待ちの更新があり、いま安全（送信中・下書きの保存中でない）なら、
+// 終了時に入れ替える指定を立てる。呼び出し側はこのあとアプリを終了する。
 func (m *Manager) RequestRestart() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -278,16 +257,14 @@ func (m *Manager) RequestRestart() error {
 	return nil
 }
 
-// ApplyOnExit はアプリの終了時に呼ぶ。入れ替え待ちの更新があり、利用者が「再起動して更新」を選んでいるか、
-// auto（自動アップデートが有効）で前回の入れ替えが完了しなかった版でなければ、いま安全な場合にインストーラーを起動して true を返す。
-// 起動の直前にファイルを照合し直し、一致しなければ破棄する。送信中・下書きの保存中は ErrBusy（入れ替えず、次の終了に回す）。
-func (m *Manager) ApplyOnExit(auto bool) (bool, error) {
+// ApplyOnExit はアプリの終了時に呼ぶ。利用者が RequestRestart で入れ替えを選んでいて、入れ替え待ちの更新があり、
+// いま安全（送信中・下書きの保存中でない）なら、入れ替えを始めて true を返す（自動では入れ替えない）。
+// 入れ替えの直前にファイルを検証したときのハッシュと照合し直し、一致しなければ破棄する。送信中・下書きの保存中は ErrBusy（入れ替えない）。
+// 入れ替えの前に、前の版と入れる版を記録する（次の起動で installed か install_failed を報告する）。
+func (m *Manager) ApplyOnExit() (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.staged == nil {
-		return false, nil
-	}
-	if !m.restart && (!auto || m.noAuto) {
+	if m.staged == nil || !m.restart {
 		return false, nil
 	}
 	if m.isBusy() {
@@ -303,24 +280,18 @@ func (m *Manager) ApplyOnExit(auto bool) (bool, error) {
 		return false, ErrChecksumMismatch
 	}
 	m.recordAttempt(m.staged.Version)
-	if err := m.launch(m.staged.Path, LaunchOptions{Relaunch: m.restart}); err != nil {
-		m.clearAttempt()
+	if err := m.launch(m.staged.Path); err != nil {
+		m.ClearPending()
 		return false, fmt.Errorf("%w: %w", errLaunch, err)
 	}
 	return true, nil
 }
 
 func (m *Manager) recordAttempt(version string) {
-	if m.dir == "" {
+	if m.pending == nil {
 		return
 	}
-	if err := os.WriteFile(filepath.Join(m.dir, attemptFile), []byte(version), 0o600); err != nil {
+	if err := m.pending.Save(Pending{From: m.current, To: version}); err != nil {
 		m.log.Warn("更新の入れ替えの記録を書けません", "err", err)
-	}
-}
-
-func (m *Manager) clearAttempt() {
-	if m.dir != "" {
-		_ = os.Remove(filepath.Join(m.dir, attemptFile))
 	}
 }

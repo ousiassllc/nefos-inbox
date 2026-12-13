@@ -11,6 +11,7 @@ export const settings = {
     ai: 'AI',
     mcp: 'MCP',
     logs: 'ログ',
+    license: 'ライセンス',
     general: '一般',
   },
   loadFailed: '設定の読み込みに失敗しました。',
@@ -135,17 +136,14 @@ export const settings = {
       'メインだけにすると、ソーシャル・プロモーションなどのタブのメールは通知しません。全アカウント共通です（アカウントごとのオン・オフは「アカウント」で設定）。',
     updateCheck: '更新を確認する',
     updateCheckHint:
-      '起動時と 24 時間ごとに GitHub で新しいバージョンを確認します。メールやアカウントの情報は送信しません。',
+      '起動時と 6 時間ごとに、新しい版が出ていないか確認します（ライセンスのサーバーに問い合わせます）。メールやアカウントの情報は送信しません。',
     updateCheckSwitch: '更新の自動確認',
     checkNow: '今すぐ確認',
     checking: '確認中…',
-    upToDate: '最新のバージョンです。',
-    updateAvailable: (version: string) => `新しいバージョン ${version} があります。`,
-    updateLink: 'ダウンロードページを開く',
     autoUpdate: '自動アップデート',
     autoUpdateSwitch: '自動アップデート',
     autoUpdateHint:
-      '新しいバージョンを自動でダウンロードし、公開されているハッシュと照合します。入れ替えは「再起動して更新」を押したとき、または次にアプリを終了するときに行います（送信中・下書きの保存中は行いません）。オフにすると、新しいバージョンのリンクを表示するだけになります。',
+      '新しい版を先にダウンロードして検証しておき、「再起動して更新」ですぐ入れ替えられるようにします（入れ替えは自動では行いません）。',
     autoUpdateRequiresCheck: '更新の自動確認がオフのあいだは、自動アップデートも行いません。',
     version: 'バージョン',
     dataDir: 'データの保存先',
@@ -220,14 +218,37 @@ export const settings = {
   },
 
   update: {
-    banner: (version: string) => `新しいバージョン ${version} が公開されています。`,
-    bannerAction: 'ダウンロードページを開く',
+    banner: (version: string, current?: string) =>
+      current
+        ? `新しい版 ${version} があります（今は ${current}）`
+        : `新しい版 ${version} があります`,
+    installNow: '今すぐ更新',
+    later: 'あとで',
     openFailed: 'リンクを開けませんでした。',
-    downloading: (version: string) => `新しいバージョン ${version} をダウンロードしています。`,
-    ready: (version: string) =>
-      `新しいバージョン ${version} の準備ができました。次にアプリを終了するときに更新します。`,
+    downloading: (version: string) => `新しい版 ${version} をダウンロードしています`,
+    ready: (version: string) => `新しい版 ${version} の準備ができました`,
     restart: '再起動して更新',
     restarting: '更新を始めています…',
     restartFailed: '更新を始められませんでした。',
+    installFailed: '更新できませんでした。今の版のまま使えます。',
+    skipFailed: '「あとで」を記録できませんでした。',
+    /** 更新を確認できない理由（設定の更新の項目の 1 行）。 */
+    off: {
+      no_keys: 'このビルドでは更新を確認できません',
+      not_release: '開発版・nightly は自動アップデートの対象外です',
+    },
+    /** 手動の確認の結果（ダイアログ）。 */
+    dialog: {
+      title: '更新の確認',
+      heading: (version: string, current: string) =>
+        `新しい版 ${version} があります（今は ${current}）`,
+      notes: 'リリースノート',
+      notesLabel: 'リリースノート',
+      noNotes: 'リリースノートはありません。',
+      size: (bytes: number) => `大きさ: ${(bytes / 1024 / 1024).toFixed(1)} MB`,
+      latest: '最新の版です',
+      failed: '更新を確認できませんでした',
+      close: '閉じる',
+    },
   },
 } as const

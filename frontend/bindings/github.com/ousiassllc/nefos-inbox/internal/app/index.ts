@@ -6,6 +6,7 @@ import * as AccountService from "./accountservice.js";
 import * as AppService from "./appservice.js";
 import * as ComposeService from "./composeservice.js";
 import * as InboxService from "./inboxservice.js";
+import * as LicenseService from "./licenseservice.js";
 import * as LocalAIService from "./localaiservice.js";
 import * as LogService from "./logservice.js";
 import * as MCPService from "./mcpservice.js";
@@ -16,6 +17,7 @@ export {
     AppService,
     ComposeService,
     InboxService,
+    LicenseService,
     LocalAIService,
     LogService,
     MCPService,

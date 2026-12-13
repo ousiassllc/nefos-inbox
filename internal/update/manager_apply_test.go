@@ -20,34 +20,28 @@ func TestManagerApplyOnExit(t *testing.T) {
 		return e
 	}
 
-	t.Run("自動アップデートが有効なら次の終了で、起動し直しなしで入れ替える", func(t *testing.T) {
+	t.Run("利用者が選ぶまで入れ替えない（自動では入れない）", func(t *testing.T) {
 		e := prepared(t)
-		started, err := e.m.ApplyOnExit(true)
-		require.NoError(t, err)
-		assert.True(t, started)
-		require.Len(t, e.launches, 1)
-		assert.Equal(t, filepath.Join(e.dir, "nefos-inbox-v0.2.0-windows-amd64-setup.exe"), e.launches[0].path)
-		assert.False(t, e.launches[0].opts.Relaunch)
-	})
-	t.Run("自動アップデートが無効で「再起動して更新」も押していなければ入れ替えない", func(t *testing.T) {
-		e := prepared(t)
-		started, err := e.m.ApplyOnExit(false)
+		started, err := e.m.ApplyOnExit()
 		require.NoError(t, err)
 		assert.False(t, started)
 		assert.Empty(t, e.launches)
+		assert.NotNil(t, e.m.State().Staged)
 	})
-	t.Run("「再起動して更新」ならインストール後に起動し直す", func(t *testing.T) {
+	t.Run("利用者が選べば終了時に入れ替え、前の版と入れる版を記録する", func(t *testing.T) {
 		e := prepared(t)
 		require.NoError(t, e.m.RequestRestart())
-		started, err := e.m.ApplyOnExit(true)
+		started, err := e.m.ApplyOnExit()
 		require.NoError(t, err)
 		assert.True(t, started)
-		require.Len(t, e.launches, 1)
-		assert.True(t, e.launches[0].opts.Relaunch)
+		assert.Equal(t, []string{filepath.Join(e.dir, stagedName("0.2.0"))}, e.launches)
+		p, ok := e.m.LoadPending()
+		require.True(t, ok)
+		assert.Equal(t, update.Pending{From: "0.1.0", To: "0.2.0"}, p)
 	})
 	t.Run("更新が無ければ何もしない", func(t *testing.T) {
 		e := newManagerEnv(t, "0.1.0")
-		started, err := e.m.ApplyOnExit(true)
+		started, err := e.m.ApplyOnExit()
 		require.NoError(t, err)
 		assert.False(t, started)
 		assert.Empty(t, e.launches)
@@ -57,22 +51,27 @@ func TestManagerApplyOnExit(t *testing.T) {
 		e := prepared(t)
 		e.busy = true
 		require.ErrorIs(t, e.m.RequestRestart(), update.ErrBusy)
-		started, err := e.m.ApplyOnExit(true)
+
+		e.busy = false
+		require.NoError(t, e.m.RequestRestart())
+		e.busy = true // 選んだあとに送信が始まった
+		started, err := e.m.ApplyOnExit()
 		require.ErrorIs(t, err, update.ErrBusy)
 		assert.False(t, started)
 		assert.Empty(t, e.launches)
-		assert.NotNil(t, e.m.State().Staged, "ファイルは残る（次の終了に回す）")
+		assert.NotNil(t, e.m.State().Staged, "ファイルは残る")
 
 		e.busy = false
-		started, err = e.m.ApplyOnExit(true)
+		started, err = e.m.ApplyOnExit()
 		require.NoError(t, err)
 		assert.True(t, started)
 	})
 	t.Run("入れ替えの直前に照合し直し、合わなければ捨てる", func(t *testing.T) {
 		e := prepared(t)
+		require.NoError(t, e.m.RequestRestart())
 		st := e.m.State().Staged
 		require.NoError(t, os.WriteFile(st.Path, []byte("tampered"), 0o600))
-		started, err := e.m.ApplyOnExit(true)
+		started, err := e.m.ApplyOnExit()
 		require.ErrorIs(t, err, update.ErrChecksumMismatch)
 		assert.False(t, started)
 		assert.Empty(t, e.launches)
@@ -81,19 +80,22 @@ func TestManagerApplyOnExit(t *testing.T) {
 	})
 	t.Run("ファイルが消えていても入れ替えない", func(t *testing.T) {
 		e := prepared(t)
+		require.NoError(t, e.m.RequestRestart())
 		require.NoError(t, os.Remove(e.m.State().Staged.Path))
-		started, err := e.m.ApplyOnExit(true)
+		started, err := e.m.ApplyOnExit()
 		require.Error(t, err)
 		assert.False(t, started)
 		assert.Empty(t, e.launches)
 	})
-	t.Run("インストーラーを起動できなければ失敗を返す（今の版のまま終了する）", func(t *testing.T) {
+	t.Run("入れ替えを始められなければ失敗を返し、記録を残さない（今の版のまま終了する）", func(t *testing.T) {
 		e := prepared(t)
+		require.NoError(t, e.m.RequestRestart())
 		e.launchEr = errors.New("boom")
-		started, err := e.m.ApplyOnExit(true)
+		started, err := e.m.ApplyOnExit()
 		require.Error(t, err)
 		assert.False(t, started)
-		assert.Contains(t, update.UserMessage(err), "インストーラーを起動できませんでした")
-		assert.NoFileExists(t, filepath.Join(e.dir, "last-attempt"), "起動できなかったなら試行の記録を残さない")
+		assert.Contains(t, update.UserMessage(err), "更新できませんでした")
+		_, ok := e.m.LoadPending()
+		assert.False(t, ok, "始められなかったなら記録を残さない")
 	})
 }

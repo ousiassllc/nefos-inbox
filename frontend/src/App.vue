@@ -15,9 +15,11 @@ import { useQuitFlush } from './composables/useQuitFlush'
 import { useTheme } from './composables/useTheme'
 import { useAccountsStore } from './stores/accounts'
 import { useInboxStore } from './stores/inbox'
+import { useLicenseStore } from './stores/license'
 import { usePlatformStore } from './stores/platform'
 import { useSettingsStore } from './stores/settings'
 import { useThreadStore } from './stores/thread'
+import { useUpdateStore } from './stores/update'
 
 useTheme()
 useQuitFlush()
@@ -27,11 +29,20 @@ const inbox = useInboxStore()
 const thread = useThreadStore()
 const settings = useSettingsStore()
 const platform = usePlatformStore()
+const license = useLicenseStore()
+const update = useUpdateStore()
 
 // 各ストアの start() はイベント購読＋初期ロード（冪等）。1 つの失敗で他を止めない。
 onMounted(() => {
   thread.start()
-  void Promise.allSettled([platform.start(), accounts.start(), inbox.start(), settings.start()])
+  void Promise.allSettled([
+    platform.start(),
+    accounts.start(),
+    inbox.start(),
+    settings.start(),
+    license.start(),
+    update.start(),
+  ])
 })
 </script>
 

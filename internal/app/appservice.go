@@ -118,32 +118,6 @@ func (s *AppService) SetSendConfirmEnabled(ctx context.Context, enabled bool) er
 	return composecore.SetSendConfirmEnabled(ctx, (*deps.Deps)(s.d), enabled)
 }
 
-// SetUpdateCheckEnabled は更新確認のオン／オフを保存する。アプリ内の更新確認を持たない OS（Android）では UNSUPPORTED。
-func (s *AppService) SetUpdateCheckEnabled(ctx context.Context, enabled bool) error {
-	return s.updates.SetCheckEnabled(ctx, enabled)
-}
-
-// SetAutoUpdateEnabled は自動アップデートのオン／オフを保存する。オフにすると、用意済みの更新ファイルを捨て、
-// 以後は新しい版のリンクを出すだけになる。入れ替えを行わないビルドでは UNSUPPORTED。
-func (s *AppService) SetAutoUpdateEnabled(ctx context.Context, enabled bool) error {
-	return s.updates.SetAutoEnabled(ctx, enabled)
-}
-
-// GetUpdateStatus は自動アップデートの現在の状態（ダウンロード中・入れ替え待ち・失敗・なし）を返す。
-func (s *AppService) GetUpdateStatus(_ context.Context) (dto.UpdateStatus, error) {
-	return s.updates.Status(), nil
-}
-
-// RestartToUpdate は「再起動して更新」。ダウンロードと照合が済んだ更新があるときに、アプリを終了して入れ替え、
-// インストール後に起動し直す。送信中・下書きの保存中は VALIDATION（入れ替えない）。
-func (s *AppService) RestartToUpdate(_ context.Context) error { return s.updates.RestartToUpdate() }
-
-// CheckForUpdate は更新確認を今すぐ行う。新しい版があり自動アップデートが有効なら、更新ファイルのダウンロードと照合も始める（応答は待たない）。
-// 無効のとき（アプリ内の更新確認を持たない OS を含む）、および dev・ローカルビルド（版 update.DevVersion）のときは通信せず {available:false}。
-func (s *AppService) CheckForUpdate(ctx context.Context) (dto.UpdateInfo, error) {
-	return s.updates.Check(ctx)
-}
-
 // AckBeforeQuit は終了前の保存が済んだことをトレイの終了処理（platform.Quitter）へ知らせる。
 // フロントは events.BeforeQuit を受けて未保存の下書きを保存してから呼ぶ（F-12）。
 func (s *AppService) AckBeforeQuit(_ context.Context) error {

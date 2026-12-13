@@ -121,7 +121,16 @@ describe('SettingsDialog', () => {
     const tabs = [...document.body.querySelectorAll('[role="tab"]')].map((t) =>
       t.textContent?.trim(),
     )
-    expect(tabs).toEqual(['アカウント', 'OAuth クライアント', '署名', 'AI', 'MCP', 'ログ', '一般'])
+    expect(tabs).toEqual([
+      'アカウント',
+      'OAuth クライアント',
+      '署名',
+      'AI',
+      'MCP',
+      'ログ',
+      'ライセンス',
+      '一般',
+    ])
     w.unmount()
   })
 })
@@ -130,7 +139,8 @@ const ANDROID_CAPS: Capabilities = {
   os: 'android',
   supportsMcp: false,
   supportsTray: false,
-  supportsAutoUpdate: true,
+  supportsAutoUpdate: false,
+  supportsLicense: false,
   supportsWindowState: false,
   singleInstance: false,
   touchUi: true,

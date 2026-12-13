@@ -9,7 +9,8 @@ const ANDROID = {
   os: 'android',
   supportsMcp: false,
   supportsTray: false,
-  supportsAutoUpdate: true,
+  supportsAutoUpdate: false,
+  supportsLicense: false,
   supportsWindowState: false,
   singleInstance: false,
   touchUi: true,
@@ -43,13 +44,14 @@ describe('usePlatformStore', () => {
     expect(p.supportsMcp).toBe(true)
     expect(p.supportsTray).toBe(true)
     expect(p.supportsAutoUpdate).toBe(true)
+    expect(p.supportsLicense).toBe(true)
     expect(p.supportsWindowState).toBe(true)
     expect(p.singleInstance).toBe(true)
     expect(p.touchUi).toBe(false)
     expect(p.settled).toBe(false)
   })
 
-  test('start は Go の機能を読み、Android では MCP・トレイなどが無効で更新確認とタッチ UI が有効になる。2 回呼んでも読むのは 1 回', async () => {
+  test('start は Go の機能を読み、Android では MCP・トレイ・更新確認・ライセンスが無効でタッチ UI が有効になる。2 回呼んでも読むのは 1 回', async () => {
     const p = usePlatformStore()
     await p.start()
     await p.start()
@@ -58,7 +60,8 @@ describe('usePlatformStore', () => {
     expect(p.capabilities.os).toBe('android')
     expect(p.supportsMcp).toBe(false)
     expect(p.supportsTray).toBe(false)
-    expect(p.supportsAutoUpdate).toBe(true)
+    expect(p.supportsAutoUpdate).toBe(false)
+    expect(p.supportsLicense).toBe(false)
     expect(p.supportsWindowState).toBe(false)
     expect(p.singleInstance).toBe(false)
     expect(p.touchUi).toBe(true)
