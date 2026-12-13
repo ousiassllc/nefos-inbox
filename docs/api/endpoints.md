@@ -20,7 +20,8 @@ Nefos Inbox は HTTP サーバーを持たない。フロントエンド（Vue�
 | `ComposeService` | 作成セッション、下書き（保存・一覧・一覧からの破棄）、送信前確認、送信、宛先候補 |
 | `AIService` | AI 設定・同意・下書き生成（返信・新規作成）・スレッドの要約・スレッドへの質問・Inbox Zero（アーカイブ候補の判定） |
 | `LocalAIService` | ローカルAI（Ollama。Windows のみ。#458）の導入・起動・モデルの取得と、その進捗（§6.4）。Windows でだけバインディングへ登録する（型は全 OS 共通） |
-| `AppService` | アプリ設定（受信箱フィルタ等）、バージョン、更新確認 |
+| `AppService` | アプリ設定（受信箱フィルタ等）、バージョン、アプリの更新（ousiass-license 経由。確認・今すぐ更新・あとで・再起動して更新） |
+| `LicenseService`（`internal/app/licensecore`） | ライセンスの有効化・状態・定期確認・端末の解除・マイページ／購入ページを開く（ousiass-license。§7.5）。Android では登録せず（または全部 `LICENSE_UNAVAILABLE`）、画面も出さない |
 | `LogService` | フロントのエラーの記録、ログフォルダを開く、ログの書き出し |
 | `MCPService` | 内蔵 MCP サーバーの設定・トークン・状態 |
 | `PlatformService`（`internal/capability`） | 実行中の OS で提供する機能 |
@@ -70,7 +71,11 @@ type AppError = {
 | `AI_CONSENT_REQUIRED` | 当該プロバイダへの送信に未同意 | false | AIService |
 | `AI_FAILED` | AI プロバイダのエラー（キー不正・タイムアウト・リダイレクト応答（3xx。追従しない）等）。ChatGPT プランでは、利用枠の超過（`subscription_sharing_usage_limit_exceeded`。`details.reason = "usage_limit_exceeded"` を持ち、画面は「Manage usage」を主なアクションにした案内を出す）・このアカウントでは使えない（`subscription_sharing_user_not_eligible`）・ログインの検証失敗も含む。エフォートを載せた要求をプロバイダが拒否したとき（`ai.ErrRejected`）は `details.reason = "effort_rejected"` を持つ（`message` が設定でエフォートを「既定」に戻す案内になる。画面は `message` をそのまま出す）。`details.reason` を持つ `AI_FAILED` は `usage_limit_exceeded` と `effort_rejected` の 2 つだけで、ほかは持たない | 状況による | AIService |
 | `CANCELLED` | 呼び出し側がキャンセルした | false | AIService |
-| `UNSUPPORTED` | この OS では提供しない機能の呼び出し（Android での自動アップデートの設定。更新確認を持たない機能構成での更新確認の設定。ローカルAI〔`supportsLocalAi` が偽〕の `SetAILocalConnection` と `LocalAIService`、使えない PC〔ARM64・古い Windows・メモリ不足〕での導入・取得。#458） | false | AppService, AIService, LocalAIService |
+| `LICENSE_INVALID_KEY` | `ActivateLicense` などで、キーが正しくない・この製品のキーではない（L-01） | false | LicenseService |
+| `LICENSE_INACTIVE` | キーが止まっている。`details.inactiveReason` に理由（`canceled`・`unpaid`・`incomplete`・`paused`・`revoked`・`unassigned`。L-03） | false | LicenseService |
+| `LICENSE_DEVICE_LIMIT` | 台数の上限。`details.devices`（端末の一覧）・`details.maxDevices`（L-02） | false | LicenseService |
+| `LICENSE_UNAVAILABLE` | このビルドではライセンスを確認できない（本番のリース用の鍵が無い・`NEFOS_LICENSE_ENV` の誤り・Android）。操作は何も通信せず断る | false | LicenseService |
+| `UNSUPPORTED` | この OS では提供しない機能の呼び出し（Android でのアプリの更新の設定。更新確認を持たない機能構成での更新確認の設定。ローカルAI〔`supportsLocalAi` が偽〕の `SetAILocalConnection` と `LocalAIService`、使えない PC〔ARM64・古い Windows・メモリ不足〕での導入・取得。#458）。ライセンスの通信ができないときは `OFFLINE`（初回の有効化。L-01） | false | AppService, AIService, LocalAIService |
 | `INTERNAL` | 想定外の内部エラー | false | 全般 |
 
 ### 1.3 共通型
@@ -615,7 +620,7 @@ type LocalAIModel = { name: string; displayName: string; description: string; li
 | Size | `1618522644` B（約 1.6 GB） |
 | SHA-256 | `3dd80f6e3a9699f2eadf4ac418f00529cee594df9557541806eda1f1f3f5588a` |
 | 展開後の合計 | `2267742223` B（約 2.3 GB。80 ファイル。`ollama.exe` はルート、`lib/ollama/...`） |
-| 許可する通信先 | 最初の URL もリダイレクト先（5 回まで）も HTTPS の `github.com`・`*.githubusercontent.com` だけ（`internal/update/stage.go` と同じ規則） |
+| 許可する通信先 | 最初の URL もリダイレクト先（5 回まで）も HTTPS の `github.com`・`*.githubusercontent.com` だけ（アプリの更新〔ousiass-license 経由。§7.2〕とは別の経路） |
 
 モデルのカタログ（自由入力の取得はしない。取得の合計は `GET https://registry.ollama.ai/v2/library/<名前>/manifests/<タグ>` の layers と config の合計。2026-11-24 確認。タグは更新され得る）:
 
@@ -634,14 +639,17 @@ type LocalAIModel = { name: string; displayName: string; description: string; li
 |----------|------|--------|------|
 | `GetInboxFilter()` | — | `{ accountIds: string[]; unreadOnly: boolean }` | 保存済みフィルタ（`app_settings.inbox.filter`）。存在しないアカウント ID は除いて返す |
 | `SetInboxFilter(filter)` | 同上 | — | 保存 |
-| `GetAppInfo()` | — | `{ version: string; updateCheckEnabled: boolean; autoUpdateSupported: boolean; autoUpdateEnabled: boolean; sendConfirmEnabled: boolean; notifyScope: 'primary' \| 'all'; dataDir: string }` | `autoUpdateSupported` は新しい版の自動ダウンロードと入れ替えを行えるビルド（Windows のリリース版。Android・dev ビルド・開発用の Linux は `false`）。`autoUpdateEnabled` は自動アップデートの設定（既定 `true`。`autoUpdateSupported` が偽なら常に `false`）。`sendConfirmEnabled` は送信前の確認画面を出す設定（既定 `true`。未設定・壊れた値は `true`。#313）。`notifyScope` は新着通知の対象にするメール（`primary`＝メインだけ／`all`＝すべて。既定 `primary`。未設定・壊れた値・未知の値は `primary`。#395） |
-| `SetUpdateCheckEnabled(enabled)` | boolean | — | NF-D03。アプリ内の更新確認を持たない機能構成（`supportsAutoUpdate` が偽）では `UNSUPPORTED`。Android は更新確認を持つ（新しい版のお知らせとリンクだけ） |
-| `CheckForUpdate()` | — | `{ available: boolean; version?: string; url?: string }` | GitHub Releases API を即時確認。無効時、および版が `0.0.0`（`VERSION` を注入しない dev・ローカルビルド）のときは通信せず `{ available: false }`。新しい版があり自動アップデートが有効（`autoUpdateEnabled`）なら、更新ファイルのダウンロードと照合をバックグラウンドで始める（応答は待たない。進みは `update:status`） |
-| `SetAutoUpdateEnabled(enabled)` | boolean | — | NF-D03。自動アップデートのオン／オフ（`app_settings.update.auto_enabled`）。オフにするとダウンロード済みのファイルを捨てる。入れ替えを行えないビルド（`autoUpdateSupported` が偽）では `UNSUPPORTED` |
+| `GetAppInfo()` | — | `{ version: string; updateCheckEnabled: boolean; autoUpdateSupported: boolean; autoUpdateEnabled: boolean; sendConfirmEnabled: boolean; notifyScope: 'primary' \| 'all'; dataDir: string }` | `autoUpdateSupported` は新しい版のダウンロードと入れ替えを行えるビルド（正式版の Windows・macOS〔Apple シリコン〕で、更新用の公開鍵が入っているもの。Android・開発ビルド〔`0.0.0`〕・nightly・開発用の Linux は `false`）。`autoUpdateEnabled` は「自動アップデート」（新しい版を先にダウンロードして検証しておく設定。既定 `true`。`autoUpdateSupported` が偽なら常に `false`）。`sendConfirmEnabled` は送信前の確認画面を出す設定（既定 `true`。未設定・壊れた値は `true`。#313）。`notifyScope` は新着通知の対象にするメール（`primary`＝メインだけ／`all`＝すべて。既定 `primary`。未設定・壊れた値・未知の値は `primary`。#395） |
+| `SetUpdateCheckEnabled(enabled)` | boolean | — | NF-D03。更新の確認（ousiass-license 経由）のオン／オフ（`app_settings.update.check_enabled`）。オフならどの通信もしない（ライセンスの確認には影響しない）。アプリ内の更新確認を持たない機能構成（`supportsAutoUpdate` が偽。Android）では `UNSUPPORTED` |
+| `CheckForUpdate()` | — | `{ available: boolean; version?: string; currentVersion?: string; notes?: string; size?: number }` | 手動の更新の確認（`manual`。`POST /v1/updates/check`）。`notes` はリリースノート（Markdown）、`size` は更新ファイルの大きさ（バイト）。無効時、および正式版でない版（開発ビルド `0.0.0`・nightly）・更新用の公開鍵が無いビルド・基盤を使えないときは通信せず `{ available: false }`。ライセンスが未登録（`ErrNotActivated`）のときは `VALIDATION`（先にライセンスを有効にする）。通信の失敗（通信できない・5xx・429）は `OFFLINE`（手動のときだけ画面に「更新を確認できませんでした」を出す。ライセンスの状態は変えない）。新しい版があり「自動アップデート」が有効（`autoUpdateEnabled`）なら、更新ファイルのダウンロードと検証をバックグラウンドで始める（応答は待たない。進みは `update:status`）。起動時（`startup`）・6 時間ごと（`periodic`）の確認はアプリ側が実行し、このメソッドは呼ばない |
+| `GetUpdateOffer()` | — | `{ available: boolean; version?: string; currentVersion?: string; notes?: string; size?: number }` | 今知らせるべき新しい版を返す（**通信しない**。起動時・6 時間ごとの確認の結果の読み出し。`CheckForUpdate` と同じ形）。「あとで」にした版・更新を行わないビルドは `{ available: false }`。フロントは起動直後にこれを読んでバナーを出し、以後は `update:available` で受け取る |
+| `InstallUpdate()` | — | — | 「今すぐ更新」（L-04）。知らせた新しい版の更新ファイルをダウンロードし（用意済みなら省く）、大きさ・SHA-256・Ed25519 署名を検証し（NF-S17。合わなければファイルを捨て、`verify_failed` を報告し、`VALIDATION`〔「更新ファイルを確認できなかったため中止しました」〕）、`AckBeforeQuit` を待って未保存の下書きを保存してアプリを終了し、終了処理で入れ替えを始めて新しい版を起動する。入れ替えの直前に `<データ領域>/updates/pending.json` を残す。成功すると本製品が終了するので、応答は返らないことがある。知らせていない版（`VALIDATION`「更新の準備ができていません」）・送信中・下書きの保存中は `VALIDATION`（入れ替えない）。ダウンロードの通信の失敗は `OFFLINE`。入れ替えを始められなかったときはアプリを終了せず、`install_failed` を報告して元の版のまま使い続ける。更新を入れられないビルド（`autoUpdateSupported` が偽）では `UNSUPPORTED` |
+| `SkipUpdate(version)` | string | — | 「あとで」（L-04）。`skipped` を報告し、同じ版は次の起動まで知らせない（手動の `CheckForUpdate` では、確認したので同じ版でも見せる） |
+| `SetAutoUpdateEnabled(enabled)` | boolean | — | NF-D03。「自動アップデート」＝新しい版を先にダウンロードして検証しておく設定のオン／オフ（`app_settings.update.auto_enabled`。既定オン。入れ替えは利用者が「今すぐ更新」「再起動して更新」を押したときだけ）。オフにするとダウンロード済みのファイルを捨てる。更新を入れられないビルド（`autoUpdateSupported` が偽）では `UNSUPPORTED` |
 | `SetSendConfirmEnabled(enabled)` | boolean | — | 送信前に確認画面を出すか（`app_settings.compose.send_confirm`。既定オン。#313）。オフでも、`ComposeService.Send` は確認トークンなしでは拒否し（`CONFIRM_REQUIRED`）、送信元は受信アカウントに固定される。確認画面を省くのはフロントの送信フローだけで、`PrepareSend` を呼んでそのトークンで `Send` する（§5.2） |
 | `SetNotifyScope(scope)` | `'primary' \| 'all'` | — | 新着通知の対象にするメール（`app_settings.notify.scope`。既定 `primary`＝メインだけ。#395）。`primary` は、Gmail のカテゴリのラベル（`CATEGORY_SOCIAL`・`CATEGORY_PROMOTIONS`・`CATEGORY_UPDATES`・`CATEGORY_FORUMS`）が付いた新着を通知しない。`all` は受信トレイの新着を全部通知する。全アカウント共通で、Windows のトーストも Android のバックグラウンド同期の通知も同じ（判定は Go の同期。[F-10](../requirements/functional.md)）。アカウントごとの通知のオン・オフ（`UpdateAccount` の `notifyEnabled`）は別に効き、オフのアカウントはどちらの値でも通知しない。それ以外の値は `VALIDATION`（保存しない） |
-| `GetUpdateStatus()` | — | `{ stage: 'none' \| 'downloading' \| 'ready' \| 'failed'; version?: string; message?: string }` | 自動アップデートの現在の進み（`update:status` と同じ形）。`ready` はダウンロードと `SHA256SUMS.txt` との照合が済んだ入れ替え待ち。`message` は失敗・注意の日本語の文面（URL・パスを含めない） |
-| `RestartToUpdate()` | — | — | 「再起動して更新」。`stage` が `ready` のとき、終了を要求し（`AckBeforeQuit` を待って未保存の下書きを保存してから終了）、終了処理の最後でインストーラーを `/S /WAIT=60 /RELAUNCH` で分離起動して入れ替える。`ready` でないとき・送信中・下書きの保存中は `VALIDATION`（入れ替えない）。入れ替えを行えないビルドでは `UNSUPPORTED` |
+| `GetUpdateStatus()` | — | `{ stage: 'none' \| 'downloading' \| 'ready' \| 'failed'; version?: string; message?: string }` | 更新の現在の進み（`update:status` と同じ形）。`ready` はダウンロードと検証（大きさ・SHA-256・署名）が済んだ入れ替え待ち。`message` は失敗・注意の日本語の文面（URL・パスを含めない） |
+| `RestartToUpdate()` | — | — | 「再起動して更新」。`stage` が `ready` のとき、終了を要求し（`AckBeforeQuit` を待って未保存の下書きを保存してから終了）、終了処理の最後で入れ替えを始める（Windows: NSIS インストーラーを `/S /WAIT=60 /RELAUNCH` で分離起動。macOS: .app の差し替えと `open -n`）。`ready` でないとき・送信中・下書きの保存中は `VALIDATION`（入れ替えない）。入れ替えを行えないビルドでは `UNSUPPORTED` |
 | `AckBeforeQuit()` | — | — | `app:before-quit` を受けたフロントが、未保存の作成セッションを `SaveDraft` し終えたことを Go に伝える（§9）。Go はこれを受けるか猶予 3 秒の経過で終了処理に進む |
 
 ### 7.1 LogService
@@ -673,7 +681,7 @@ type LocalAIModel = { name: string; displayName: string; description: string; li
 
 | メソッド | 引数 | 戻り値 | 内容 |
 |----------|------|--------|------|
-| `GetCapabilities()` | — | `{ os: string; supportsMcp: boolean; supportsTray: boolean; supportsAutoUpdate: boolean; supportsWindowState: boolean; supportsLocalAi: boolean; singleInstance: boolean; touchUi: boolean }` | `os` は `runtime.GOOS` と同じ表記（表示・ログ用）。Windows は `touchUi` 以外が `true`、Android は `touchUi` と `supportsAutoUpdate`（アプリ内の更新確認。新しい版のお知らせとダウンロードページのリンクだけで、ダウンロード・入れ替えは `AppInfo.autoUpdateSupported` が別に決め、Android では偽）だけが `true`（MCP サーバー・トレイ・ウィンドウ状態の保存復元・多重起動の防止を持たない）。`touchUi` はタッチ操作中心の画面（幅による 1 画面ずつ・2 ペインの表示、44px のタップ領域）を使うか。`true` の OS は最小ウィンドウ幅の制限も外す。`supportsLocalAi`（#458）はローカルAI（Ollama。§6.4）を提供するか。**Windows だけ `true`**（Android・macOS は `false`）で、`false` の OS ではローカルAIの行・選択を出さず、`SetAILocalConnection`・`SetAIFeature` の `local` は `UNSUPPORTED`／`VALIDATION`。この値は OS の種類だけで決まり、その PC で実際に動かせるか（ARM64・古い Windows・メモリ不足）は `LocalAIStatus.supported` が示す |
+| `GetCapabilities()` | — | `{ os: string; supportsMcp: boolean; supportsTray: boolean; supportsAutoUpdate: boolean; supportsLicense: boolean; supportsWindowState: boolean; supportsLocalAi: boolean; singleInstance: boolean; touchUi: boolean }` | `os` は `runtime.GOOS` と同じ表記（表示・ログ用）。デスクトップ（Windows・macOS）は `touchUi` 以外が `true`、Android は `touchUi` だけが `true`（MCP サーバー・トレイ・ウィンドウ状態の保存復元・多重起動の防止に加え、ライセンスとアプリの更新も持たない。Android は ousiass-license の対象外。NF-D05）。`supportsAutoUpdate` はアプリ内の更新確認（ousiass-license 経由。F-16）を持つか、`supportsLicense` はライセンスの有効化・確認（F-20。「ライセンス」タブと上部の帯）を持つか。実際に更新を入れ替えられるか（正式版か・更新用の公開鍵があるか）は `AppInfo.autoUpdateSupported` と `LicenseStatus.updateOff` が別に決める。`touchUi` はタッチ操作中心の画面（幅による 1 画面ずつ・2 ペインの表示、44px のタップ領域）を使うか。`true` の OS は最小ウィンドウ幅の制限も外す。`supportsLocalAi`（#458）はローカルAI（Ollama。§6.4）を提供するか。**Windows だけ `true`**（Android・macOS は `false`）で、`false` の OS ではローカルAIの行・選択を出さず、`SetAILocalConnection`・`SetAIFeature` の `local` は `UNSUPPORTED`／`VALIDATION`。この値は OS の種類だけで決まり、その PC で実際に動かせるか（ARM64・古い Windows・メモリ不足）は `LocalAIStatus.supported` が示す |
 
 ### 7.4 NotifyService
 
@@ -686,6 +694,45 @@ type LocalAIModel = { name: string; displayName: string; description: string; li
 | `OpenNotificationSettings()` | — | — | OS の「このアプリの通知設定」を開く。開けなければ `UNSUPPORTED` |
 | `TakePendingOpenThread()` | — | `{ accountId, threadId } \| null` | フロントが購読を始めた**あと**に 1 回呼ぶ。通知のタップで起動されて（コールドスタート）まだ開いていないスレッドがあれば返す。以後のタップは `notify:open-thread` で届く（フロントの準備前に発行したイベントの取りこぼしを避ける） |
 
+### 7.5 LicenseService
+
+ライセンスの有効化・状態・定期確認（ousiass-license。F-20。アーキテクチャ設計 §5.2）。`internal/app/licensecore`。キーは画面に出さず、状態は `maskedKey` だけを持つ。**利用の制限はしない**（`valid` が偽でもほかのサービスは止めない）。ライセンス基盤を使えないとき（`usable` が偽。Android・本番のリース用の鍵が無いビルド・環境の指定の誤り）は、状態は常に `reason = unavailable` で、状態以外のメソッドは通信せず `LICENSE_UNAVAILABLE` を返す。
+
+```ts
+type LicenseStatus = {
+  usable: boolean;          // 基盤を使えるか
+  env: string;              // 'production' | 'staging'
+  appVersion: string;
+  reason: 'ok' | 'not_activated' | 'inactive' | 'offline_expired' | 'clock_rollback' | 'invalid_lease' | 'unavailable';
+  valid: boolean;
+  inactiveReason?: string;  // reason が inactive のとき（canceled・unpaid・incomplete・paused・revoked・unassigned）
+  plan?: string;
+  prioritySupport: boolean;
+  maxDevices?: number;
+  offline: boolean;         // サーバーに聞けず保存済みのリースで判定した
+  leaseExpiresAt?: string;  // RFC 3339。オフラインで使える期限
+  warning?: 'payment_past_due';
+  maskedKey?: string;
+  seat: boolean;            // 組織の席のとき true
+  organizationName?: string;
+  checking: boolean;        // 起動時の確認が終わっていない間 true
+  updateOff?: string;       // 更新の確認を使えない理由（not_release＝開発ビルド・nightly／no_keys＝更新用の公開鍵が無い／unavailable）。空なら使える
+};
+type LicenseDevice = { id: string; label: string; lastSeenAt?: string };
+```
+
+| メソッド | 引数 | 戻り値 | 内容 |
+|----------|------|--------|------|
+| `GetLicenseStatus()` | — | `LicenseStatus` | 保存済みの状態（通信しない） |
+| `ActivateLicense(key)` | string | `LicenseStatus` | キーでこの端末を有効化する（L-01。大文字小文字・ハイフン・空白は無視）。初回はオンライン必須。キーが正しくない・この製品のキーではない → `LICENSE_INVALID_KEY`、停止中 → `LICENSE_INACTIVE`、台数の上限 → `LICENSE_DEVICE_LIMIT`（`details.devices`〔`LicenseDevice[]`〕・`details.maxDevices`。L-02）、通信できない → `OFFLINE` |
+| `DeactivateLicenseDevice(key, deviceId)` | string ×2 | `LicenseStatus` | 台数の上限のとき、入力中のキーで別の端末を解除し（`POST /v1/licenses/deactivate`）、続けて有効化をやり直す（L-02）。解除すると、その端末で使っていたすべての製品の登録が消える。やり直しの結果は `ActivateLicense` と同じエラー |
+| `DeactivateLicense()` | — | `LicenseStatus` | 「この端末の登録を解除」（L-03。確認のあとで呼ぶ）。保存したキー・リースを消す。通信できないときは `OFFLINE`（登録は残る）。すでに未登録なら成功と同じ |
+| `CheckLicense()` | — | `LicenseStatus` | 保存済みのリースをサーバーで確かめる（`Check`）。起動時と 24 時間ごとはアプリ側（`licensecore`）が実行する（仮決め D-13）。通信できない・5xx・429 はエラーにせず保存済みのリースで判定し（`offline` が真になる）、403・404 の明確な拒否だけが `reason = inactive` になる |
+| `OpenLicensePortal()` | — | — | マイページ（キーの再発行・支払い方法の更新）を既定のブラウザで開く（L-01・L-03） |
+| `OpenLicensePurchase()` | — | — | 購入の案内ページを既定のブラウザで開く（L-01 の「購入する」） |
+
+オフラインの猶予は 7 日（仮決め D-04）。キーとリースは `os.UserConfigDir()/ousiass/nefos-inbox/license.json`（0600。仮決め D-10。NF-S18）。更新の確認（`AppService.CheckForUpdate`）のエラーでライセンスの状態は変わらない。「更新を確認」（L-03）は `AppService.CheckForUpdate()` を呼ぶ。
+
 ## 8. イベント（Go → フロント）
 
 Wails のイベントとして発行する。ペイロードに本文・件名・宛先などの機密を載せない。フロントは受信後に該当バインディングを再呼び出しして再描画する。
@@ -695,8 +742,9 @@ Wails のイベントとして発行する。ペイロードに本文・件名�
 | `sync:updated` | `{ accountId: string; changedThreadIds: string[] }` | 差分同期・リセット同期でキャッシュが更新された |
 | `account:status` | `{ accountId: string; status: 'active' \| 'syncing' \| 'needs_reauth' \| 'error'; message?: string }` | アカウント状態の変化（`syncing` は一時状態で DB に保存しない） |
 | `notify:open-thread` | `{ accountId: string; threadId: string }` | 通知クリック（トレイ操作ではウィンドウを前面に出すだけで、このイベントは発行しない）。Android では、起動済みのアプリが通知のタップで前面に出たとき（フロントが準備済みなら）。起動前のタップは `TakePendingOpenThread` で受け取る |
-| `update:available` | `{ version: string; url: string }` | 新バージョン検出 |
-| `update:status` | `{ stage: 'none' \| 'downloading' \| 'ready' \| 'failed'; version?: string; message?: string }` | 自動アップデートの進みの変化（ダウンロードの開始・照合の完了〔`ready`〕・失敗〔`failed`。ハッシュの不一致・通信・インストーラーの失敗〕・オフにして破棄〔`none`〕）。フロントは `ready` で「再起動して更新」を出す |
+| `update:available` | `{ version: string; currentVersion: string; notes: string; size: number }` | 新しい版を検出（L-04。起動時・6 時間ごと・手動の確認で見つかったとき。正式版だけ。「あとで」にした版は次の起動まで出さない）。フロントは上部の帯に「新しい版 {Version} があります（今は {AppVersion}）」・「今すぐ更新」・「あとで」を出す |
+| `update:status` | `{ stage: 'none' \| 'downloading' \| 'ready' \| 'failed'; version?: string; message?: string }` | 更新の進みの変化（ダウンロードの開始・検証の完了〔`ready`〕・失敗〔`failed`。検証の不一致・通信・入れ替えの失敗〕・オフにして破棄〔`none`〕）。フロントは `ready` で「再起動して更新」を出す |
+| `license:status` | `LicenseStatus`（§7.5） | ライセンスの状態の変化（有効化・端末の解除・この端末の解除・定期確認の結果）。キーそのものは載せない（`maskedKey` だけ）。フロントは受信した状態で「ライセンス」タブと上部の帯を更新する。Android では発行しない |
 | `localai:status` | `LocalAIStatus`（§6.4） | ローカルAI（Ollama）の導入・取得の進捗と状態の変化（ジョブの開始・終了・失敗、段階の変化、起動・停止、モデルの取得済みの変化）。進捗は 250ms に 1 回まで。フロントは受信した状態でローカルAIのページを更新する。Windows でだけ発行する |
 | `app:before-quit` | なし | トレイの「終了」。フロントは未保存の下書きを保存して `AckBeforeQuit` を呼ぶ |
 | `files-dropped` | `{ files: string[] }` | ウィンドウへのファイルドロップ（`data-file-drop-target` 属性の要素上のみ）。フロントは `AddAttachments` に渡す |
@@ -720,8 +768,8 @@ Wails のイベントとして発行する。ペイロードに本文・件名�
 | Google OAuth 2.0 | 認可・更新・revoke | `https://accounts.google.com/o/oauth2/v2/auth`、`https://oauth2.googleapis.com/token`、`https://oauth2.googleapis.com/revoke`、`https://openidconnect.googleapis.com/v1/userinfo`。スコープ: `https://www.googleapis.com/auth/gmail.modify`、`openid`、`email`、`profile` |
 | Gmail API v1 | メール取得・操作・送信 | `users.getProfile`、`users.history.list`、`users.threads.list／get／modify／trash／untrash`（`list` は迷惑メールの一覧だけ `includeSpamTrash=true`・`labelIds=SPAM`。ほかの一覧・検索・同期は付けない）、`users.messages.send`、`users.messages.list／get`（`Send` の応答を受け取れなかったときの送信結果の確認のみ。§5.2）、`users.messages.attachments.get`、`users.drafts.create／update／get／delete／list`（`get` は `format=full`（`OpenCompose`）と `format=metadata`（下書きの一覧 `ListDrafts`））、`users.labels.list／get`、`users.settings.sendAs.get`（署名の取得。`FetchGmailSignature`）（いずれも `gmail.modify` スコープ内） |
 | AI プロバイダ | 下書き生成・スレッドの要約・スレッドへの質問 | Anthropic Messages API／OpenAI 互換 Chat Completions（Base URL 指定可）／ChatGPT プラン（Responses API） |
-| GitHub Releases API | 更新確認 | `GET /repos/ousiassllc/nefos-inbox/releases/latest`（未認証） |
-| GitHub Release の添付ファイル | Windows 版の自動アップデート（NF-D03） | `GET https://github.com/ousiassllc/nefos-inbox/releases/download/vX.Y.Z/nefos-inbox-vX.Y.Z-windows-amd64-setup.exe` と `.../SHA256SUMS.txt`（未認証。`release-assets.githubusercontent.com` へ 302。HTTPS・`github.com`／`*.githubusercontent.com` のみ） |
+| ousiass-license（ライセンス。F-20） | ライセンスの有効化・確認・端末の解除 | `POST https://license.ousiass.com/v1/licenses/activate`・`/validate`・`/deactivate`（本番。staging は `https://license-staging.ousiass.com`。環境変数 `NEFOS_LICENSE_ENV` で切り替える）。HTTPS だけ・リダイレクトを追わない・キーは本文で送る（ログに出さない。NF-S18）。起動時と 24 時間ごと。Android では通信しない |
+| ousiass-license（アプリの更新。F-16） | 更新の確認・ダウンロード・結果の報告（NF-D03） | `POST /v1/updates/check`（`startup`・`manual`・`periodic`）・`POST /v1/updates/download`（R2 の署名付き URL〔GET のみ・期限 10 分〕を返す）・`POST /v1/updates/report`（`skipped`・`verify_failed`・`installed`・`install_failed`）。正式版でない版（開発ビルド・nightly）は呼ばない。ダウンロードしたファイルは大きさ・SHA-256・Ed25519 署名を検証する（NF-S17）。GitHub Releases は使わない（nightly は手で入れる） |
 | Ollama（ローカルAI。#458） | ローカルAIの導入・取得・生成 | 導入: `GET https://github.com/ollama/ollama/releases/download/v0.40.17/ollama-windows-amd64.zip`（未認証。HTTPS・`github.com`／`*.githubusercontent.com` のみ。サイズ・SHA-256 を照合。「Ollama を導入」を押したときだけ）。取得: 管理している Ollama が `registry.ollama.ai` から取得する（`POST http://127.0.0.1:<port>/api/pull`。「取得」を押したときだけ。Ollama が `ollama.com` へ通信するかは未確認）。生成・一覧: managed は `http://127.0.0.1:<port>/v1/chat/completions`・`/v1/models`、external は利用者が指定した Base URL（ループバックまたは `https`） |
 
 ### Gmail API の呼び出し規則
@@ -797,3 +845,4 @@ Wails のイベントとして発行する。ペイロードに本文・件名�
 | 1.55 | 2026-11-19 | 内部の名前を `nefos-inbox` にそろえた（#402）。資格情報のキーは `nefos-inbox/…`、更新確認の対象は `ousiassllc/nefos-inbox`、配布ファイルは `nefos-inbox-vX.Y.Z-…`（旧名のインストーラーも添付）、ログフォルダは `%APPDATA%\Nefos Inbox\logs` | #402 |
 | 1.56 | 2026-11-30 | 迷惑メールの閲覧・受信箱へ戻す・報告を追加。`InboxService` に `ReportSpam`・`NotSpam`、`SearchQuery.inSpam`（`threads.list` に `labelIds=SPAM`・`includeSpamTrash=true`。クエリ空を許す）、`ThreadDetail.inSpam` を追加し、§10 の `threads.list` に迷惑メールだけ `includeSpamTrash` を付ける旨を追記 | #479 |
 | 1.57 | 2026-11-24 | ローカルAI（Ollama。Windows のみ）を追加（#458）。`AIProvider` に `local`、`AIConfig.local`（`AILocalConnection`: `mode`／`baseUrl`／`ready`／`loopback`）、`SetAILocalConnection`、`AIModelList.reason` の `not_installed`、`SetAIApiKey`／`ClearAIApiKey`／`RecordAIConsent`／`SetAIFeature`（`effort` は空のみ）の `local` の扱い（API キー任意・loopback は同意なし・`consentedProviders` に常に含める）、`local` の生成のタイムアウト 300 秒、`ListAIModels('local', …)`（managed／external。接続テストを兼ねる）を追記。`AILocalConnection.loopback`（同意の要否と同じ判定を画面へ）、ジョブ中の `StopLocalAI` の `busy`、ローカルAIの通信エラーの `AI_FAILED`、managed の未取得モデルの `AI_NOT_CONFIGURED`、ダウンロードの停滞の監視（応答ヘッダー 30 秒・無進捗 60 秒）、Inbox Zero のローカルAIの同時 1 件を明記。新設の `LocalAIService`（§6.4: `GetLocalAIStatus`／`InstallLocalAI`／`PullLocalAIModel`／`CancelLocalAIJob`／`StopLocalAI`／`DeleteLocalAIModel`／`RemoveLocalAI`、固定版・カタログ・エラーの `details`）、`PlatformService.GetCapabilities` の `supportsLocalAi`、イベント `localai:status`、`UNSUPPORTED`／`AI_NOT_CONFIGURED` の発生元を追加 | #458 |
+| 1.58 | 2026-12-13 | アプリの更新（`AppService`）を ousiass-license 経由に改め（`CheckForUpdate` の戻り値を `{ available, version?, currentVersion?, notes?, size? }` に、`GetUpdateOffer`（通信しない）・`InstallUpdate`・`SkipUpdate` を追加、`SetAutoUpdateEnabled`・`RestartToUpdate`・`GetUpdateStatus` の意味を「先にダウンロードして検証しておく」「入れ替えは利用者が押したときだけ」に変更。macOS も入れ替える）、新設の `LicenseService`（§7.5。`GetLicenseStatus`・`ActivateLicense`・`DeactivateLicenseDevice`・`DeactivateLicense`・`CheckLicense`・`OpenLicensePortal`・`OpenLicensePurchase`）、エラー `LICENSE_INVALID_KEY`・`LICENSE_INACTIVE`・`LICENSE_DEVICE_LIMIT`・`LICENSE_UNAVAILABLE`、`GetCapabilities` の `supportsLicense`、イベント `license:status`・`update:available` のペイロード、§10 の外部の通信先（`api.github.com`・Release の添付の行を ousiass-license に置き換え）を追記・修正した | ousiass-license 連携（#558・#559） |

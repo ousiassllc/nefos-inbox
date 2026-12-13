@@ -128,13 +128,13 @@ GitHub Releases の APK は、リポジトリの Secrets に登録した**固定
 
 5. ローカルの `nefos-inbox-release.jks.b64` を消す（`nefos-inbox-release.jks` は手順 2 の保管場所に残す）。
 
-**登録の前にマージしない**: この変更（固定鍵での署名。#310）を main へマージするより前に、上の 4 つの Secrets を登録する。未登録のままマージすると、`release.yml` の `android` ジョブが `require-fixed-key: "true"` で失敗し、成果物の欠けた Release は作られない（登録したあと、同じコミットの run を再実行すれば公開できる）。
+**登録の前にマージしない**: この変更（固定鍵での署名。#310）を main へマージするより前に、上の 4 つの Secrets を登録する。未登録のままマージすると、`release.yml` の `android` ジョブ（nightly）が `require-fixed-key: "true"` で失敗し、成果物の欠けた nightly の Release は作られない（登録したあと、同じコミットの run を再実行すれば公開できる）。
 
 **どこでどの鍵を使うか（`build-android-apk` と `prepare-android-signing.sh`）**
 
 | 場面 | Secrets あり（4 つ揃い） | Secrets なし（4 つとも空） | 一部だけ登録 |
 |------|--------------------------|----------------------------|--------------|
-| `release.yml`（main への push。Release の公開） | 固定鍵で署名 | **失敗する**（`require-fixed-key: "true"`。使い捨ての鍵で公開しない。成果物の欠けた Release は作られない。登録したあと同じコミットの run を再実行する） | 失敗する（足りない名前を表示） |
+| `release.yml` の `android` ジョブ（main への push。nightly の prerelease の公開） | 固定鍵で署名 | **失敗する**（`require-fixed-key: "true"`。使い捨ての鍵で公開しない。成果物の欠けた Release は作られない。登録したあと同じコミットの run を再実行する） | 失敗する（足りない名前を表示） |
 | `ci.yml` の `android`（pull_request） | Secrets を渡さないので、使い捨ての鍵（同左） | 使い捨ての鍵（今までどおり。フォークの PR も同じ） | — |
 
 - PR の CI に固定鍵を渡さないのは、PR のコード（ワークフロー・ビルドスクリプトを書き換えられる）に実鍵を触らせず、PR が作るアーティファクトを実鍵で署名させないため。固定鍵で署名するのは、レビュー済みで main に入ったコードだけ。
@@ -158,9 +158,9 @@ Play 配布（#91）でも署名鍵の扱いは同じ問題になる。ここで
 | `versionCode` | `X * 10,000,000 + Y * 10,000 + Z`（`0.0.0` は `1`）。例: `0.1.0` → `10000`、`0.1.7` → `10007`、`1.20.3` → `10200003` |
 
 - 範囲: X ≤ 209、Y ≤ 999、Z ≤ 9999（Play の上限 2,100,000,000 に収まる）。超えるとビルドを失敗させる。
-- 単調増加: 版が上がる（X.Y.Z の辞書式の大小）と必ず `versionCode` も増える。リリースは `release.yml` が patch を 1 つずつ上げるため、最新タグの versionCode より大きくなる。同じ版を作り直した APK は同じ `versionCode` になる（Play には同じ `versionCode` を二度上げられない。再アップロードが必要なら版を上げる）。
-- 計算は `build/android/app/build.gradle` の先頭（`appVersionCode`）。Taskfile は `-PappVersion=X.Y.Z` を渡すだけ（秘密ではない値だけをコマンドラインに載せる）。
-- 注入先: `libwails.so`（`-ldflags -X main.version=X.Y.Z`。release のみ）と `AndroidManifest.xml`（versionName／versionCode）。`0.0.0` の版は更新確認をしない（`main.go`・[環境構築 §4.3](setup.md#43-windows-インストーラー)）。
+- 単調増加: 版が上がる（X.Y.Z の辞書式の大小）と必ず `versionCode` も増える。APK は nightly（`vX.Y.Z-nightly.YYYYMMDD[.N]`）だけに付き、`X.Y.Z` は既存の正式版タグの最大の patch +1 なので、前の nightly 以上の versionCode になる（同じ `X.Y.Z` の nightly 同士は versionCode が同じになる。nightly の日付は versionCode に入らない）。同じ版を作り直した APK は同じ `versionCode` になる（Play には同じ `versionCode` を二度上げられない。再アップロードが必要なら版を上げる）。
+- 計算は `build/android/app/build.gradle` の先頭（`appVersionCode`）。Taskfile は `-PappVersion=<数値の X.Y.Z>`（ルートの `Taskfile.yml` の `NUM_VERSION`。nightly の `X.Y.Z-nightly.YYYYMMDD` からは `X.Y.Z` だけを取る）を渡すだけ（秘密ではない値だけをコマンドラインに載せる）。
+- 注入先: `libwails.so`（`-ldflags -X main.version=<VERSION そのまま。nightly は X.Y.Z-nightly.YYYYMMDD[.N]>`。release のみ）と `AndroidManifest.xml`（versionName／versionCode）。`0.0.0` の版は更新確認をしない（`main.go`・[環境構築 §4.3](setup.md#43-windows-インストーラー)）。
 
 ## 6. manifest と検査
 
@@ -237,14 +237,16 @@ python3 -B -m unittest discover -s build/android/scripts -p 'gen_icons_test.py' 
 
 ## 8. CI・リリース（`ci.yml`・`release.yml`）
 
+Android の APK は **nightly の prerelease（GitHub Releases）にだけ**付く。正式版（`vX.Y.Z` のタグ）は Windows と macOS(arm64) だけを ousiass-license で配り、**Android は対象外**（アプリ内の更新確認・ライセンスの画面も出さない。APK は GitHub の nightly から手動で入れる。フォローアップ）。リリース CI 全体は [環境構築 §4.2](setup.md#42-releaseyml) を参照。
+
 - `lint` に `Go lint (android)` を追加（`GOOS=android GOARCH=arm64 CGO_ENABLED=0 golangci-lint run`）。`*_android.go`・`!android` 側の型検査と lint が対象になる。手元では `task android:lint`（`build/android/gen` は overlay の生成物で単体では型検査に失敗するため、先に消してから実行し、次の `android:build` が作り直す）。
 - `lint` に `Go lint (windows)` を追加（`GOOS=windows GOARCH=amd64 CGO_ENABLED=0 golangci-lint run`）。主対象の Windows 向け（`//go:build windows`。`motw_windows.go`・`launch_windows.go` など）の `gosec`・`errcheck` 等が対象になる。
 - `lint` に `Go lint (e2e)` を追加（`CGO_ENABLED=0 golangci-lint run --build-tags purego,e2e`。`.golangci.yml` の `build-tags`（`purego`）を上書きするので `purego` も付ける）。`test`（ubuntu）に `Go vet / test (e2e tag)` を追加（`CGO_ENABLED=0`・`GOFLAGS=-tags=purego,e2e` の `go vet ./internal/e2e/... .` と `go test ./internal/e2e/...`）。E2E 用起動モード（ビルドタグ `e2e`）の Go コードとそのテスト（§17.3）が、エミュレーターなしで PR の CI に掛かる。
 - ビルド環境と release APK の作り方は、`.github/actions/` の composite action に切り出して `ci.yml` と `release.yml` で共有する（Windows の `build-installer` と同じ流儀）。
   - `setup-android`: Go・bun・JDK 17・wails3（`WAILS_VERSION`）・SDK platform 36・build-tools・NDK（`sdkmanager`）・フロントの依存。呼び出し元の `env` に `WAILS_VERSION`・`ANDROID_NDK_VERSION`・`ANDROID_BUILD_TOOLS_VERSION` が要る（NDK は `build/android/Taskfile.yml` の `NDK_VERSION` と同じ値）。
   - `build-android-apk`（入力 `version`・`output`、署名鍵の入力 `keystore-base64`・`keystore-password`・`key-alias`・`key-password`・`require-fixed-key`）: `.github/scripts/prepare-android-signing.sh` で署名鍵を決める（§4.1。固定鍵の入力が 4 つ揃っていればその鍵、4 つとも空なら **使い捨ての鍵**を `keytool` で作る、`require-fixed-key: "true"` で空なら失敗、一部だけなら失敗。パスワードは `::add-mask::` で伏せ、成果物には含めない）→ 環境変数で渡して `android:package ARCH=arm64 VERSION=…` → `EXPECT_SIGNING=release android:verify` を通した APK を `output` へ置く。
-- `ci.yml` の `android` ジョブ（ubuntu-latest、**pull_request のみ**。`release.yml` が呼ぶとき（push）は動かさず、リリース用の APK は `release.yml` の `android` ジョブが同じ action で作る）: `setup-android` のあと、SecureStore の JVM 単体テスト、デバッグ鍵（フォールバック）の APK の検査、`build-android-apk`（版 `0.99.1`。Secrets は渡さないので使い捨ての鍵。フォークの PR も同じ）、AAB（arm64＋x86_64）の作成と `bundletool validate` を行い、`nefos-inbox-android` のアーティファクトに上げる。
-- `release.yml` の `android` ジョブ（ubuntu-latest。`needs: [version, ci]`）: `setup-android` → `build-android-apk`（版はタグから `v` を除いた値）で `nefos-inbox-vX.Y.Z-android-arm64.apk` を作り、`publish` が Release に添付して `SHA256SUMS.txt` に載せる。**署名は Secrets の固定鍵**（§4.1。`require-fixed-key: "true"`）なので、版が変わっても署名証明書が同じで、前の版の上に上書きインストールで更新できる（固定鍵に切り替えた最初の版だけは、入っている使い捨ての鍵の APK を `adb uninstall jp.ousias.hitomado` で消してから入れる。アプリのデータは消える）。固定鍵の Secrets が無い・一部だけのときは、使い捨ての鍵で公開せずこのジョブが失敗する。Google Play では配布しない。arm64 だけで、AAB・x86_64 は Release に添付しない。この APK のビルドが落ちると `publish` が動かず、Release は作られない。
+- `ci.yml` の `android` ジョブ（ubuntu-latest、**pull_request のみ**。`release.yml` が呼ぶとき（push・タグ・Run workflow）は動かさず、nightly 用の APK は `release.yml` の `android` ジョブが同じ action で作る）: `setup-android` のあと、SecureStore の JVM 単体テスト、デバッグ鍵（フォールバック）の APK の検査、`build-android-apk`（版 `0.99.1`。Secrets は渡さないので使い捨ての鍵。フォークの PR も同じ）、AAB（arm64＋x86_64）の作成と `bundletool validate` を行い、`nefos-inbox-android` のアーティファクトに上げる。
+- `release.yml` の `android` ジョブ（ubuntu-latest。**nightly だけ**。`needs: [plan, ci]`）: `setup-android` → `build-android-apk`（版はタグから `v` を除いた値。`libwails.so` の `main.version` は全体、`versionName`・`versionCode` は数値の `X.Y.Z` から）で `nefos-inbox-vX.Y.Z-nightly.YYYYMMDD[.N]-android-arm64.apk` を作り、artifact `release-android` で `nightly-release` ジョブに渡す。`nightly-release` が Windows のインストーラー・`NOTICE` と一緒に prerelease の Release に添付し、`SHA256SUMS.txt` に載せる。**署名は Secrets の固定鍵**（§4.1。`require-fixed-key: "true"`）なので、版が変わっても署名証明書が同じで、前の版の上に上書きインストールで更新できる（固定鍵に切り替えた最初の版だけは、入っている使い捨ての鍵の APK を `adb uninstall jp.ousias.hitomado` で消してから入れる。アプリのデータは消える）。固定鍵の Secrets が無い・一部だけのときは、使い捨ての鍵で公開せずこのジョブが失敗し、その nightly の Release は作られない（Windows・macOS の nightly も出ない。macOS は Release ができたあとに足す）。Google Play では配布しない。arm64 だけで、AAB・x86_64 は Release に添付しない。正式版のタグの run では Android をビルドしない。
 - Gradle のキャッシュは明示していない（初回は Gradle 本体の取得を含む）。
 - `android-e2e.yml`（**workflow_dispatch のみ**。`ci.yml` には入れていない）: KVM つきのエミュレーターでの E2E（§17.4）。
 

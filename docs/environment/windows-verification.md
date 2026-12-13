@@ -9,7 +9,7 @@ CI（Linux・windows-latest）とローカルのテストでは確かめられ�
 ## 準備
 
 - Windows 10 以降の x64 実機（または仮想マシン）。WebView2 ランタイムが入っていない状態と入っている状態の両方があるとよい。
-- 確認する版のインストーラーと `SHA256SUMS.txt`（[Releases](https://github.com/ousiassllc/nefos-inbox/releases) から取る）。`Get-FileHash -Algorithm SHA256 <ファイル>` の値が `SHA256SUMS.txt` の行と一致することを先に確かめる。
+- 確認する版のインストーラーと `SHA256SUMS.txt`（[Releases](https://github.com/ousiassllc/nefos-inbox/releases) の nightly〔`vX.Y.Z-nightly.YYYYMMDD` の prerelease〕から取る）。`Get-FileHash -Algorithm SHA256 <ファイル>` の値が `SHA256SUMS.txt` の行と一致することを先に確かめる。正式版（`vX.Y.Z`）は GitHub Releases には出さず ousiass-license だけで配るので、ここでは nightly の成果物を使う（[非機能要件 NF-D01](../requirements/non-functional.md)）。
 - 実 Gmail の確認用に、テスト用の Google アカウントと、**デスクトップ アプリ種別**の OAuth クライアント（作り方は [README](../../README.md) の OAuth クライアントの節）。
 - 既に Nefos Inbox（旧名 Hitomado）を使っている PC では、`%APPDATA%\Nefos Inbox\` と資格情報マネージャーの `Nefos Inbox:` の項目が実データと共有になる。確認前にバックアップするか、専用の Windows ユーザー・仮想マシンを使う。
 
@@ -38,7 +38,7 @@ CI は `httptest` の偽サーバーだけを使うため、実通信はここ�
 2. 設定 → アプリ → インストールされているアプリ（「アプリと機能」）に「Nefos Inbox」が出る。表示名・版・発行元・インストール先が正しい（インストール先の既定は `%LOCALAPPDATA%\Programs\Nefos Inbox`）。そこからアンインストールでき、アンインストールでプログラム・ショートカット・登録が消え、`%APPDATA%\Nefos Inbox\` と資格情報マネージャーの項目は残る。
 3. WebView2 ランタイムが無い PC では、インストーラーが同梱のブートストラッパーで入れる。
 4. 表示名の変更前（旧名 Hitomado）の版が入っている PC で新しい版を上書きインストールする。「アプリと機能」の表示が「Nefos Inbox」に変わり、スタートメニューの旧ショートカット（`Hitomado.lnk`）が消えて `Nefos Inbox.lnk` だけが残る（デスクトップに旧ショートカットがあったときは `Nefos Inbox.lnk` に置き換わる）。`HKCU\Software\Classes\AppUserModelId\Hitomado` が消え、アプリを起動すると `...\AppUserModelId\Nefos Inbox` ができる。インストール先・`%APPDATA%\Nefos Inbox\`・資格情報マネージャーの項目は変わらず、再認証なしで使える（#402 より前の版からは、5 の確認をする）。
-5. v0.1.46 以前の Hitomado（`%LOCALAPPDATA%\Programs\Hitomado\hitomado.exe`・データ `%APPDATA%\Hitomado\`・資格情報 `Hitomado:hitomado/…`）が入っている PC で、アプリの自動アップデート（またはインストーラーのサイレント実行）で新しい版へ上書きする。`%LOCALAPPDATA%\Programs\Hitomado` が消えて `...\Programs\Nefos Inbox\nefos-inbox.exe` に替わり、スタートメニュー・デスクトップのショートカットが新しい exe を指す。起動すると `%APPDATA%\Hitomado\` が `%APPDATA%\Nefos Inbox\` になり（アカウント・設定・下書きが残る）、再認証なしで同期でき、資格情報マネージャーの項目が `Nefos Inbox:nefos-inbox/…` に替わる。
+5. （注: 以下は v0.1.46 以前の旧名のインストーラーが GitHub Releases の確認と自動アップデートで追従していた時代の手順。現在は旧名 `hitomado-*-setup.exe` の添付を外し、アプリの更新も ousiass-license 経由に切り替わったので〔[非機能要件 NF-D03](../requirements/non-functional.md)〕、旧い版は自動アップデートで追従できない。利用者は悠太さんご自身だけなので移行は用意しない。データ・資格情報・ショートカットの引っ越しは、新しい版のインストーラーを手で上書きしたときの確認として残す）v0.1.46 以前の Hitomado（`%LOCALAPPDATA%\Programs\Hitomado\hitomado.exe`・データ `%APPDATA%\Hitomado\`・資格情報 `Hitomado:hitomado/…`）が入っている PC で、アプリの自動アップデート（またはインストーラーのサイレント実行）で新しい版へ上書きする。`%LOCALAPPDATA%\Programs\Hitomado` が消えて `...\Programs\Nefos Inbox\nefos-inbox.exe` に替わり、スタートメニュー・デスクトップのショートカットが新しい exe を指す。起動すると `%APPDATA%\Hitomado\` が `%APPDATA%\Nefos Inbox\` になり（アカウント・設定・下書きが残る）、再認証なしで同期でき、資格情報マネージャーの項目が `Nefos Inbox:nefos-inbox/…` に替わる。
 
 ### D. 実アプリが起動中の上書きインストール拒否（PR #11）
 
@@ -50,13 +50,21 @@ CI（`.github/scripts/test-installer.ps1`）は `ping.exe` を `nefos-inbox.exe`
 
 ### E. 初回リリースの成果物（PR #11）
 
-Releases にインストーラーと `SHA256SUMS.txt` が付くこと。Linux から `gh` で確かめられる（結果は §結果）。
+Releases（nightly の prerelease）にインストーラーと `SHA256SUMS.txt` が付くこと。Linux から `gh` で確かめられる（結果は §結果）。正式版（`vX.Y.Z`）は GitHub Releases に出さず、ousiass-license に登録される（登録の確認は ousiass-license 側。[非機能要件 NF-D07](../requirements/non-functional.md)）。旧名 `hitomado-*-setup.exe` の添付と、その行の `SHA256SUMS.txt` への記載は外した。次の「結果」の v0.1.16 の行は当時の記録で、変更しない。
 
 ```
 gh release view <tag> --json assets -q '.assets[].name'
 gh release download <tag> -p SHA256SUMS.txt -p '*setup.exe'
 sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
+
+### E2. ライセンスと更新（#558・#559。Windows 実機が要る）
+
+Windows 実機・実 ousiass-license（staging）でだけ確かめられる項目。いずれも**未確認**（結果は §結果に追記する）。
+
+1. 設定の「ライセンス」タブでキーを入れて有効にすると、状態が「有効」になる。台数の上限・停止・オフラインの文言が [機能要件 F-20](../requirements/functional.md) のとおりに出る。
+2. 正式版の更新（staging に登録した `X.Y.Z`）がある状態で、上部の帯に「新しい版 {Version} があります（今は {AppVersion}）」が出る。「今すぐ更新」で NSIS インストーラーが UAC なしで `/S /WAIT=60 /RELAUNCH` で動き、新しい版で起動する。インストーラーは署名なしなので SmartScreen の警告が出ることがある（Windows のコード署名は Microsoft の審査待ち。[NF-D02](../requirements/non-functional.md)）。
+3. 更新ファイルの検証（大きさ・SHA-256・Ed25519 署名）が合わないときは入れ替えず、「更新ファイルを確認できなかったため中止しました」になる。nightly と開発ビルドは更新の確認をしない（ライセンスの有効化は動く）。
 
 ### F. MCP・ログの設定画面（PR #22）
 
@@ -124,5 +132,6 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 | F. MCP・ログの設定画面の GUI 操作 | — | — | — | **未確認**（Windows 実機が要る） |
 | G. 本文 iframe の高さ計測・リンク捕捉・スクリプト遮断（#49） | — | — | — | **未確認**（WebView2 の実機が要る。happy-dom の自動テストのみ） |
 | H. タスクバーのアイコンと AppUserModelID（#391） | — | — | — | **未確認**（Windows 実機が要る。`ICON_BIG`・`ICON_SMALL` の設定とシェルへの通知は入れ済み。AppUserModelID は付けない判断で、根拠は setup.md §4.3.2） |
+| E2. ライセンスと更新（#558・#559） | — | — | — | **未確認**（Windows 実機と staging の ousiass-license が要る） |
 
 未確認の行は、確かめたら日付・版・環境・合否を書いて置き換える。確かめて問題が見つかったら、別の Issue を作って番号をここに書く。

@@ -32,7 +32,8 @@
 | 仮想スクロール | `@tanstack/vue-virtual` | NF-P04 |
 | サニタイズ | DOMPurify＋`sandbox` iframe（`srcdoc`、`allow-same-origin` のみ・スクリプト不可） | NF-S04 |
 | テスト | Go: 標準 `testing`／`testify`。フロント: **`bun test`**（DOM は happy-dom、コンポーネントは Vue Test Utils。`.vue` の読み込みは `frontend/bunfig.toml` の preload で行い、`bun test` で SFC を import できる。検証結果は [環境構築 §5.3](../environment/setup.md)） | NF §10 |
-| CI／配布 | GitHub Actions（Windows ランナーでビルド）、GitHub Releases | NF-D01〜D04 |
+| ライセンス・更新 | `github.com/ousiassllc/license-go`（ousiass-license の SDK。有効化・確認・更新の確認・ダウンロードと検証・結果の報告。版は `go.mod` で固定。今はタグが無いためコミット指定〔`AppVersion` が `X.Y.Z` で更新用の公開鍵が 0 本のとき `New` がエラーになる修正を含む〕で、タグが出たらタグに差し替える）を `internal/licensing` で包む。SDK の型は外へ出さない | F-16・F-20、NF-D03・NF-S17・NF-S18。§5.1・§5.2 |
+| CI／配布 | GitHub Actions（Windows・macOS ランナーでビルド）、GitHub Releases（nightly の prerelease）、Cloudflare R2・ousiass-license（正式版） | NF-D01〜D08 |
 
 > 補足: Wails v3 の API は公式ドキュメント（v3.wails.io）を一次情報とし、バージョンは `go.mod` で固定している。
 
@@ -66,7 +67,7 @@ graph TD
   INF <-->|HTTPS| AI[AI プロバイダ 利用者のキー／ChatGPT プラン]
   INF <-->|HTTPS| OA[auth.openai.com ChatGPT ログイン]
   INF <-->|HTTPS| TS[api.typesafe.ai TypeSafe AI Jev を選んだときの Inbox Zero の判定]
-  INF <-->|HTTPS| GH[GitHub Releases API と Release の添付ファイル 自動アップデート]
+  INF <-->|HTTPS| OL[ousiass-license ライセンスの確認・アプリの更新 license.ousiass.com]
 ```
 
 ## 4. レイヤー構造
@@ -77,7 +78,7 @@ graph TD
 | **サービス層**（`internal/app`） | Wails に公開するバインディング。入力検証・DTO 変換・ドメインとインフラの調停 | ドメイン層、インフラ層（インターフェース越し） |
 | **ドメイン層**（`internal/domain`） | 返信宛先の決定、送信元ポリシー、署名挿入、引用生成、MIME 組立の入力モデル。**I/O を持たない純粋なロジック** | なし（標準ライブラリのみ） |
 | **同期層**（`internal/sync`） | アカウント別スケジューラ、`history` 差分の適用、リセット同期、新着検出 | ドメイン層、インフラ層 |
-| **インフラ層**（`internal/gmail`／`oauth`／`store`／`secrets`／`ai`／`notify`／`update`／`platform`） | 外部との I/O。すべてインターフェースで抽象化し、テストではフェイクを注入する。`platform` は Wails の機能（ウィンドウ・トレイ・通知・ダイアログ・イベント発行）への接続層で、`notify` などのインターフェースの Wails 実装を持つ | 標準ライブラリ、外部ライブラリ |
+| **インフラ層**（`internal/gmail`／`oauth`／`store`／`secrets`／`ai`／`notify`／`licensing`／`update`／`platform`） | 外部との I/O。すべてインターフェースで抽象化し、テストではフェイクを注入する。`platform` は Wails の機能（ウィンドウ・トレイ・通知・ダイアログ・イベント発行）への接続層で、`notify` などのインターフェースの Wails 実装を持つ | 標準ライブラリ、外部ライブラリ |
 
 横断のパッケージ: `internal/events`（Go からフロントへ発行するイベントの名前とペイロード）、`internal/clock`（時刻の注入）、`internal/logging`（ログ出力の組み立て。機密を出さない）。いずれもレイヤーには属さず、各層から使う。
 
@@ -90,7 +91,7 @@ nefos-inbox/
 ├─ runguard.go ほか        # run() の二重実行の防止（runguard）・多重起動の防止（singleinstance）・ウィンドウ状態の保存復元（windowstate）・バインディングの登録（services_binding）
 ├─ datadir_*.go、notifsvc_*.go、oauthtracker_*.go、headless_android.go  # OS ごとの差（ビルドタグ android／!android。データの保存先・通知サービス・認可の追跡・Android のヘッドレス同期の JNI 入口）
 ├─ internal/
-│  ├─ app/                 # バインディング（サービス層）
+│  ├─ app/                 # バインディング（サービス層）。更新の協調は `updatecore`、ライセンスの有効化・状態・24 時間ごとの確認と `LicenseService` は `licensecore`
 │  ├─ domain/              # 純粋ロジック（reply, quote, signature, senderpolicy, confirm, contacts, palette, textconv, model）
 │  ├─ sync/                # 同期スケジューラ
 │  ├─ gmail/               # Gmail クライアント（interface＋実装）
@@ -112,7 +113,8 @@ nefos-inbox/
 │  ├─ events/              # フロントへ発行するイベントの名前とペイロード
 │  ├─ clock/               # 時刻の注入（System／Fake）
 │  ├─ logging/             # ログ出力（slog＋ローテーション。機密を出さない）
-│  ├─ update/              # GitHub Releases 確認、Windows 版の自動アップデート（ダウンロード・SHA-256 照合・入れ替えの指示）
+│  ├─ licensing/           # ousiass-license への接続（license-go を包む。有効化・確認・更新の確認・ダウンロードと検証・結果の報告。接続先と鍵の表は `NEFOS_LICENSE_ENV` で切り替える。更新用の公開鍵の表は `updatekeys.go`）。SDK の型は外へ出さない
+│  ├─ update/              # アプリの更新の入れ替え側（用意した更新ファイルの保持・入れ替えの指示・入れ替え前の記録 `pending.json`。Windows は NSIS のサイレント実行、macOS は .app の差し替え）。取得と検証は `licensing`（ousiass-license）が行う
 │  ├─ synctest/            # 同期・サービスのテストで共有するフェイク（Gmail・Store・Notifier など。テスト専用）
 │  └─ e2e/                 # Android の E2E 用のテスト用起動モード（ビルドタグ e2e のときだけ有効）
 ├─ frontend/               # Vue 3 + TS（src/components, src/stores, src/lib）
@@ -121,26 +123,39 @@ nefos-inbox/
 
 ## 5. 実行モデル
 
-- **プロセス**: 単一プロセス。多重起動は Wails v3 の単一インスタンス機能で禁止し、2 つ目の起動は既存ウィンドウを前面に出す。**OS ごとの機能差**（Android では MCP サーバー・トレイ・多重起動の防止・ウィンドウ状態の保存復元を動かさず、アプリ内の更新は新しい版のお知らせとリンクだけ）は `internal/capability` の `Capabilities`（`run.go` が `capability.Current()` で決める。ビルドタグ `android`／`!android`）で表し、同じ値を `PlatformService.GetCapabilities` でフロントへ渡す（画面は OS 名ではなくこの値で出し分ける。[Android ビルド §10](../environment/android.md#10-android-で動かさない機能)）
+- **プロセス**: 単一プロセス。多重起動は Wails v3 の単一インスタンス機能で禁止し、2 つ目の起動は既存ウィンドウを前面に出す。**OS ごとの機能差**（Android では MCP サーバー・トレイ・多重起動の防止・ウィンドウ状態の保存復元を動かさず、ライセンス・アプリ内の更新は持たない（ousiass-license の対象外））は `internal/capability` の `Capabilities`（`run.go` が `capability.Current()` で決める。ビルドタグ `android`／`!android`）で表し、同じ値を `PlatformService.GetCapabilities` でフロントへ渡す（画面は OS 名ではなくこの値で出し分ける。[Android ビルド §10](../environment/android.md#10-android-で動かさない機能)）
 - **ウィンドウ**: メインウィンドウ 1 つ。エディタはメインウィンドウ内のペイン（返信・転送はスレッド下部、新規作成は右ペイン全面）として表示する。独立ウィンドウは v0 では設けない
 - **トレイ**: ウィンドウの × は非表示化（トレイへ格納）。トレイメニュー「開く」「終了」。「終了」でのみ同期スケジューラを停止してプロセスを終了する
 - **同期**: アカウントごとに 1 ゴルーチン。`time.Ticker`（60 秒）＋手動更新シグナル。`context` でキャンセル可能。アカウント追加・削除に応じて起動・停止する
 - **レート制限**: アカウントごとの `rate.Limiter`（クォータユニット単位）。429／5xx は指数バックオフ。ただし `messages.send`／`drafts.create` は二重実行を避けるため 5xx を再試行しない（429 は再試行する）
 - **フロントへの通知**: Go から Wails のイベントを発行し、フロントはイベント受信時にバインディングを再呼び出しして再描画する（イベントに本文等の機密は載せない）
 
-### 5.1 自動アップデート（Windows 版。NF-D03）
+### 5.1 アプリの更新（ousiass-license 経由。NF-D03）
 
-Windows 版は新しい版を自動でダウンロードして入れ替える。実装は `internal/update`（ダウンロード・照合・入れ替えの指示）と `internal/app/updatecore`（設定・イベント・終了時の入れ替え）。
+アプリの更新は ousiass-license 経由で行う（F-16）。実装は `internal/licensing`（確認・ダウンロードと検証・報告）・`internal/update`（用意した更新ファイルの保持・入れ替え）・`internal/app/updatecore`（設定・イベント・確認の周期・「今すぐ更新」の協調）。配るのは正式版だけで、nightly は GitHub Releases の prerelease として出し、ousiass-license には登録しない（NF-D01・NF-D07。作り方は §9）。
 
-- **通信先**: 更新確認は `api.github.com`（`releases/latest`。応答の `assets` から添付ファイルの URL を得る）。ダウンロードは `github.com/ousiassllc/nefos-inbox/releases/download/vX.Y.Z/<ファイル名>`（`nefos-inbox-vX.Y.Z-windows-amd64-setup.exe` と `SHA256SUMS.txt`）で、配信元（`release-assets.githubusercontent.com`。以前は `objects.githubusercontent.com`）へ 302 でリダイレクトされる。接続できるのは HTTPS で、`github.com` と `*.githubusercontent.com` だけ（リダイレクト先も同じ検査。リダイレクトは 5 回まで）。署名つきのリダイレクト先 URL のクエリはログ・エラー文面に残さない
-- **名前変更との互換（#402）**: v0.1.46 以前のアプリは、添付から `hitomado-vX.Y.Z-windows-amd64-setup.exe` と、`SHA256SUMS.txt` のその名前の行だけを探す（無いと `ErrAssetMissing`）。そのため Release には、同じ中身のインストーラーを `nefos-inbox-vX.Y.Z-…` と旧名 `hitomado-vX.Y.Z-…` の両方で添付し、`SHA256SUMS.txt` にも両方の行を載せる（`release.yml`）。更新確認の宛先は、旧い版が `ousiassllc/hitomado`、新しい版が `ousiassllc/nefos-inbox`。GitHub 上でリポジトリをリネームすると、旧名の API・ダウンロードの URL は新しい名前へリダイレクトされる（`http.Client` は GET の 301 を追う。`defaultAllowURL` は `github.com` と `*.githubusercontent.com`）ので、旧い版も更新できる。リネーム前に新しい名前を引く版が出ても、新しい版は旧名のリポジトリの Release（`hitomado`）を見つけられる必要がある点はリネームの順序で扱う（PR の説明）
-- **ダウンロードと照合**（`update.Stager`）: ①添付に `nefos-inbox-vX.Y.Z-windows-amd64-setup.exe`（`X.Y.Z` は `tag_name` から。数字 3 つだけの版）と `SHA256SUMS.txt` が揃っているか確認（無ければ何も取らずに失敗）→ ②`SHA256SUMS.txt`（64 KiB まで）から該当の行（`<64 桁の 16 進>  <ファイル名>`）を読む → ③インストーラーを保存先 `%APPDATA%\Nefos Inbox\updates`（権限 0700）の一時ファイル（`download-*.tmp`）へ保存しながら SHA-256 を計算（サイズ上限 200 MiB・宣言サイズ〔`assets[].size`〕との一致・全体のタイムアウト 10 分）→ ④ハッシュが一致したときだけ確定名（`nefos-inbox-vX.Y.Z-windows-amd64-setup.exe`）へ移す。一致しなければ一時ファイルを消して `ErrChecksumMismatch`（確定名のファイルは作らない・入れ替えの対象にしない）。同じ版の照合済みファイルが既にあれば取り直さない（ハッシュが変わっていれば消して取り直す）。`SHA256SUMS.txt` は同じ Release の添付で、署名されていない（NF-D02）。このハッシュ照合は、転送の破損と配信経路の差し替えを検出するもので、Release 自体が乗っ取られた場合は防げない（信頼の根は GitHub と公開者の Release で、手動インストールと同じ）
-- **状態**（`update.Manager`）: 「ダウンロード中」「入れ替え待ち（照合済み）」「失敗」「なし」を持ち、変わるたびに `update:status` を発行する（§発行イベント）。新しい版が見つかる（起動時・24 時間ごと・手動確認）たびに、自動アップデートが有効ならバックグラウンドでダウンロードを始める（確認の応答は待たせない）。同じ版が入れ替え待ちなら何もしない。より新しい版が見つかれば古いファイルを消す。起動時に、途中のダウンロードと、今の版以下のインストーラーを保存先から消す
-- **入れ替えのタイミング（既定）**: ダウンロードと照合が済んだら、設定画面（一般）と通知領域（バナー）に「再起動して更新」を出す。**押さなくても、次にアプリを終了するときに入れ替える**（どちらも下の安全条件つき）。設定でオフなら、どちらも行わない
-- **安全条件**: 送信（`Send`）・下書きの保存（`SaveDraft`）・下書きの削除（`DiscardCompose`）は、進行中を `deps.Busy`（カウンタ）に記録する。入れ替えを指示する関数（`Manager.RequestRestart`／`ApplyOnExit`）は、注入された「いま安全か」（`Busy.Active() == false`）を見て、進行中なら `ErrBusy` を返して入れ替えない（「再起動して更新」は `VALIDATION`、終了時は見送って次の終了に回す）。入れ替えの直前に、保存済みのファイルの SHA-256 をもう一度照合し、一致しなければ破棄して入れ替えない
-- **入れ替えの方法（NSIS インストーラーのサイレント実行）**: 実行中の `nefos-inbox.exe` は上書きできず、インストーラーは起動中だと終了コード 5 で中止する（[setup.md §4.3](../environment/setup.md#43-windows-インストーラー)）。そのため、アプリが終了処理（同期・MCP・更新確認ループの停止、ウィンドウ状態の保存）を済ませたあと、`wapp.Quit()` の直前に、インストーラーを**アプリから分離した子プロセス**（`DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`・ウィンドウなし。親が終了しても生き続ける）として起動し、アプリは終了する。引数は `/S /WAIT=60`（「再起動して更新」のときは `/RELAUNCH` を足す）。`/D=` は付けない（前回のインストール先を引き継ぐ）。`/S` はサイレント（管理者権限は不要）、`/WAIT=秒` はサイレント実行のとき、起動中の `nefos-inbox.exe` が終了するまで最大その秒数（0.5 秒ごとに再確認。上限 300）待ってから上書きする（省略時は従来どおり待たず、終了コード 5 で中止する。アプリの終了処理の終わりと、インストーラーの上書きの開始のあいだの競合を避ける）、`/RELAUNCH` はインストールの成功後に（`.onInstSuccess`）インストール先の `nefos-inbox.exe` を起動する。**インストール後の起動し直しは NSIS 側で行う**（既存の `project.nsi` の最小限の拡張。別の起動用ヘルパーは作らない。インストーラーはアプリが終了してから動くため、起動し直しがアプリより長生きでき、失敗時にアプリが残っていない場合も扱える）。終了時の入れ替え（`/RELAUNCH` なし）は、更新したあと次に利用者が自分で起動するまで起動しない。プロセスの分離起動はビルドタグで分ける（`launch_windows.go`／`launch_other.go`。Windows 以外では `ErrUnsupported`）
-- **インストーラーの失敗**: 入れ替えを指示するとき、起動した版を保存先の `last-attempt` に記録する。次の起動で記録の版が今の版より新しければ（版が上がらなかった = インストーラーが完了しなかった）、ログに警告を残し、画面に「前回の更新の入れ替えが完了しませんでした」と出して、終了時の自動の入れ替えは止める（「再起動して更新」を押したときだけ再試行する）。版が上がっていれば記録を消す。起動に失敗（実行ファイルが無い等）したときは記録を残さず、ログに残して、今の版のまま終了する
-- **対象外**: 版が `0.0.0`（dev・ローカルビルド）は確認も自動アップデートもしない（`Manager` を作らない）。入れ替えを行えないビルド（Windows 以外。Android を含む）も `Manager` を作らず、設定画面に自動アップデートの項目を出さない（`AppInfo.autoUpdateSupported` が偽）。Android は更新確認だけを行い、新しい版があれば（リンクの）バナーと設定のリンクで知らせる（ダウンロードと入れ替えはしない。Play では配布せず、利用者が Releases の APK を手で入れる運用のため。APK は固定鍵で署名するので上書きインストールで更新できる。固定鍵に切り替えた最初の版だけは、入っている版の uninstall が要る）。
+- **通信先**: `license.ousiass.com`（本番）・`license-staging.ousiass.com`（staging）。環境変数 `NEFOS_LICENSE_ENV`（空・`production`＝本番、`staging`＝staging、それ以外＝基盤を使えない）で接続先と鍵の表を切り替える。更新の確認は `POST /v1/updates/check`、ダウンロードは `POST /v1/updates/download`（R2 の署名付き URL〔GET のみ・期限 10 分〕を返す）、結果の報告は `POST /v1/updates/report`。GitHub（`api.github.com`・`github.com`）は更新には使わない。署名付き URL・キーはログ・エラー文面に残さない（NF-S10）
+- **確認の周期**（仮決め D-13。実行はアプリ側の `updatecore.Loop`）: 起動時（`startup`）・手動（`manual`）・6 時間ごと（`periodic`）。設定で更新確認がオフならどの通信もしない。確認の失敗（通信できない・5xx・429 など）は「今は更新なし」として扱い、ライセンスの状態を変えず、アプリの利用も止めない。手動の確認のときだけ「更新を確認できませんでした」を画面に出す
+- **対象**: 正式版（`X.Y.Z`）で、更新を入れられる OS（windows/amd64・darwin/arm64）かつ更新用の公開鍵が入っているビルドだけ。開発ビルド（`0.0.0`）・nightly（`X.Y.Z-nightly.YYYYMMDD`）は SDK が更新 API を呼ばない（ライセンスの有効化・確認は動く）。Linux は配らない。Android は ousiass-license の対象外で、更新の確認も画面も持たない。更新用の公開鍵の表が空のビルドは、リース用の鍵があればライセンスは動かし、更新だけ止める（「このビルドでは更新を確認できません」。仮決め。NF-D07）
+- **ライセンスとの関係**: キーを保存していない（ライセンスを有効にしていない）と、更新の確認は SDK が断る（手動の確認は `VALIDATION`「ライセンスを有効にすると、更新を確認できます」。起動時・6 時間ごとは何も出さず「今は更新なし」）。更新 API のエラーでライセンスの状態は変えない
+- **ダウンロードと検証**（SDK の `DownloadUpdate`）: 更新ファイルを `<データ領域>/updates/`（権限 0700）へ取得し、大きさ（`size`）・SHA-256・Ed25519 の署名（ousiass-license が定める `ousiass-update/v1` の 6 行。アプリに埋め込んだ更新用の公開鍵を `kid` で引く）を検証する。入れる版が今の版より新しいこと・ファイル名が単純なファイル名であることも確かめる。検証に合わないファイルは捨て、`verify_failed` を報告する（NF-S17）。起動時に、途中のダウンロードと、今の版以下の更新ファイルを `updates/` から消す
+- **状態**（`update.Manager`）: 「ダウンロード中」「入れ替え待ち（検証済み）」「失敗」「なし」を持ち、変わるたびに `update:status` を発行する（§発行イベント）。新しい版が見つかったとき、`update:available` で帯とライセンスのタブに知らせる（リリースノート・大きさつき）。「自動アップデート」がオンなら、新しい版を**先にダウンロードして検証しておき**、「再起動して更新」ですぐ入れ替えられるようにする。オフなら「今すぐ更新」を押したときにダウンロードを始める。より新しい版が見つかれば古いファイルを消す。「あとで」は `skipped` を報告し、同じ版の帯は次の起動まで出さない
+- **入れ替えのタイミング**: **自動では入れ替えず、強制もしない**。利用者が「今すぐ更新」か「再起動して更新」を押したときだけ入れ替える（以前の「次の終了時に自動で入れ替える」はやめた）
+- **安全条件**: 送信（`Send`）・下書きの保存（`SaveDraft`）・下書きの削除（`DiscardCompose`）は、進行中を `deps.Busy`（カウンタ）に記録する。入れ替えを指示する関数（`Manager.RequestRestart`）は、注入された「いま安全か」（`Busy.Active() == false`）を見て、進行中なら `ErrBusy` を返して入れ替えない（`VALIDATION`）。入れ替えの直前に、保存済みのファイルの SHA-256 をもう一度照合し、一致しなければ破棄して入れ替えない
+- **入れ替えの方法**: アプリが終了処理（同期・MCP・確認ループの停止、ウィンドウ状態の保存、未保存の下書きの保存）を済ませたあと、`Launcher` が入れ替えを始めてアプリは終了し、新しい版が起動する。入れ替えの直前に、前の版と入れる版を `<データ領域>/updates/pending.json`（0600）に残す
+  - **Windows（windows/amd64）**: 実行中の `nefos-inbox.exe` は上書きできず、インストーラーは起動中だと終了コード 5 で中止する（[setup.md §4.3](../environment/setup.md#43-windows-インストーラー)）。そのため、NSIS インストーラーを**アプリから分離した子プロセス**（`DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`・ウィンドウなし。親が終了しても生き続ける）として `/S /WAIT=60 /RELAUNCH` で起動する（昇格なし・利用者ごとのインストール先・従来どおり）。インストーラーが完了したあと、新しい版を起動する。Windows のコード署名は審査待ちで、署名なしのまま（NF-D02。フォローアップ）
+  - **macOS（darwin/arm64）**: 更新ファイルの zip を展開し（`ditto`）、`codesign --verify --deep --strict` で確かめてから、今の .app を差し替える（APFS の `renamex_np` の `RENAME_SWAP`。できなければ 2 段階で入れ替え、失敗したら元に戻す）。差し替えたら `open -n` で新しい版を起動する（古いプロセスの終了を最大 30 秒待つ）。.app の置き場所に書き込めないとき（管理者権限が要る `/Applications` など）は入れ替えず、`install_failed` を報告する。更新ファイルの形式（dmg にしない zip）は仮決め
+- **結果の報告**（`ReportUpdate`）: 「あとで」＝`skipped`、検証の不一致＝`verify_failed`、入れ替えに失敗＝`install_failed`。新しい版で起動できたら、次の起動で `pending.json` を読んで `installed` を報告し、記録を消す。入れ替えを始められなかったら（実行ファイルが無い・差し替えの失敗など）、アプリは終了せず、ログに残して `install_failed` を報告し、今の版のまま使い続ける。失敗しても元の版で起動できる。報告を送れなかった記録は残して次の起動でもう一度送り（キーを解除していて送れない記録は捨てる）、報告の失敗はアプリの利用に影響させない。起動時は、前の更新のファイルを `updates/` から消す（`pending.json` は残す）
+- **旧名・旧い版との関係**: 旧名 `hitomado-*-setup.exe` の添付と、その名前変更（#402）のための互換は廃止した（GitHub Releases の確認と `SHA256SUMS.txt` との照合は更新から外れた）。旧い版（v0.1.58 以前。GitHub Releases で更新を確認していた）は ousiass-license に切り替わったあとの版へ追従できなくなるが、利用者は悠太さんご自身だけなので、移行・猶予は用意しない。v0.1.46 以前の Hitomado から引き継ぐデータ・資格情報の引っ越し（`%APPDATA%\Hitomado\` → `%APPDATA%\Nefos Inbox\`）はアプリ側の処理で、変わらない
+
+### 5.2 ライセンスの有効化と定期確認（ousiass-license。NF-S18）
+
+ライセンスは ousiass-license で行う（F-20）。実装は `internal/licensing`（SDK の包み・`Client` インターフェース）と `internal/app/licensecore`（有効化・状態・24 時間ごとの確認・Wails にバインドする `LicenseService`。API 仕様 §7.5）。
+
+- **接続先と鍵**: `NEFOS_LICENSE_ENV` で切り替える（§5.1）。リース用の公開鍵は、staging が `internal/licensing/env.go` の `stagingLeaseKeys`、本番が license-go の `keys.go`（今は空）。更新用の公開鍵は `internal/licensing/updatekeys.go` の `stagingUpdateKeys`・`productionUpdateKeys`（今は両方空）。本番のリース用の鍵が無いあいだ、本番ビルドは基盤を使えず（`Info.Usable` が偽）、ライセンスは「このビルドではライセンスを確認できません」になる（起動は止めない。仮決め。NF-D07）。基盤を使えないとき・Android では、状態は常に `unavailable` で、操作は何も通信せず断る（`licensing.NewDisabled`）
+- **有効化と確認**: `Activate(キー)` でこの端末を登録して署名つきのリースを得る（初回はオンライン必須）。`Check` は起動時と 24 時間ごと（仮決め D-13。実行はアプリ側の `licensecore`）に保存済みのリースをサーバーで確かめる。通信できない・5xx・429 はエラーにせず保存済みのリースで判定する（オフラインの猶予は 7 日。D-04）。**403・404 の明確な拒否だけが「停止」になる**。台数の上限は `DeviceLimitError`（端末の一覧つき）で、`DeactivateDevice` で別の端末を解除して `Activate` をやり直す。`Deactivate` はこの端末の登録を解除して保存したキー・リースを消す
+- **保存**: キーとリースは SDK が `os.UserConfigDir()/ousiass/nefos-inbox/license.json`（0600。一時ファイルへ書いて rename）に保存する（仮決め D-10）。SQLite・資格情報ストアには置かない（§6）。画面にはマスクしたキー（`MaskedKey`）しか出さない（NF-S18）
+- **状態の伝え方**: 状態（有効・支払いの未確認・停止の理由・オフライン・時計のずれ・リースの確認不可）を `license:status` で発行し、設定の「ライセンス」タブと上部の帯がバインディングを呼び直して描く。**利用の制限（鍵なし・停止中に機能を止める）はしない**（別の Issue で決める）。更新 API のエラーでライセンスを失効させない（§5.1）
 
 ### 発行イベント
 
@@ -149,8 +164,9 @@ Windows 版は新しい版を自動でダウンロードして入れ替える。
 | `sync:updated` | `{ accountId, changedThreadIds[] }` | 差分同期でキャッシュが更新された |
 | `account:status` | `{ accountId, status, message? }` | `active`／`syncing`／`needs_reauth`／`error` が変化した |
 | `notify:open-thread` | `{ accountId, threadId }` | 通知クリック |
-| `update:available` | `{ version, url }` | 新バージョン検出 |
-| `update:status` | `{ stage, version?, message? }` | 自動アップデートの進みの変化（`stage`: `none`／`downloading`／`ready`〔入れ替え待ち〕／`failed`。`message` は失敗・注意の文面） |
+| `update:available` | `{ version, currentVersion, notes?, size? }` | 新しい版を検出（正式版だけ。更新の確認〔§5.1〕で見つかったとき。「あとで」にした版は次の起動まで出さない） |
+| `update:status` | `{ stage, version?, message? }` | 更新の進みの変化（`stage`: `none`／`downloading`／`ready`〔入れ替え待ち〕／`failed`。`message` は失敗・注意の文面） |
+| `license:status` | `LicenseStatus`（API 仕様 §7.5） | ライセンスの状態の変化（有効化・解除・定期確認の結果）。ペイロードにキーそのものは載せない |
 | `app:before-quit` | なし | トレイの「終了」（フロントが下書きを保存して `AckBeforeQuit`） |
 | `files-dropped` | `{ files }` | ファイルドロップ（添付） |
 
@@ -164,6 +180,8 @@ Windows 版は新しい版を自動でダウンロードして入れ替える。
 | 下書き | **Gmail の下書き**（`users.drafts`） | ローカルに保存しない。例外: 送信元未選択の新規作成はメモリのみ |
 | ログ | `%APPDATA%\Nefos Inbox\logs\`（JSON Lines。5 MB×5 世代・30 日） | NF-S10 |
 | MCP トークン | Windows 資格情報マネージャー（`nefos-inbox/mcp_token`。Android は上と同じ暗号化ストア） | NF-S13 |
+| ライセンスのキー・リース（Android では持たない） | `os.UserConfigDir()/ousiass/nefos-inbox/license.json`（0600。SDK が保存。SQLite・資格情報ストアには置かない） | NF-S18。§5.2 |
+| 更新ファイル・入れ替え前の記録 | `<データ領域>/updates/`（0700）。ダウンロードした更新ファイルと `pending.json`（0600。入れ替える前の版と入れる版） | NF-S17。§5.1 |
 | ローカルAI（Ollama）の本体・モデル（managed。#458） | `%LOCALAPPDATA%\Nefos Inbox\localai\ollama\`（`os.UserCacheDir()` 配下。`downloads\`〔導入中の zip。展開後に消す〕・`runtime\`〔`ollama.exe` と `VERSION`〕・`models\`〔`OLLAMA_MODELS`〕） | 数 GB になるため、ローミングの `%APPDATA%` ではなく Local に置く。「ローカルAIを削除」で丸ごと消える |
 | Ollama の鍵ファイル（Ollama 自身が作る。#458） | `%USERPROFILE%\.ollama\id_ed25519` | Ollama が初回の起動で作る（Nefos Inbox は読み書きしない）。「ローカルAIを削除」でも消さない |
 
@@ -477,7 +495,7 @@ sequenceDiagram
 ## 9. ビルド・CI
 
 - ローカル: `wails3 dev`（開発）、`wails3 package VERSION=X.Y.Z`（NSIS インストーラー `bin/nefos-inbox-vX.Y.Z-windows-amd64-setup.exe` を作る。`task package` も同じ）。`sqlc generate` と `wails3 generate bindings` の生成物はコミットする（差分が出ていないことを CI で検査する）
-- GitHub Actions: lint（ubuntu）、test（ubuntu／windows のマトリクス。Go のテスト・vet、フロントは `bun test`）、build（`windows-latest` で `wails3 package` によりインストーラーを作り、インストール・上書き・アンインストールを検証する）、installer-arm64（`windows-11-arm` で同じ x64 のインストーラーと exe を検証する）。`main` への push（PR のマージ）ごとに CI を通したうえで patch を 1 つ上げたタグを自動で作り、インストーラーを Releases に添付する。詳細は [環境構築 §4](../environment/setup.md)
+- GitHub Actions: lint（ubuntu）、test（ubuntu／windows のマトリクス。Go のテスト・vet、フロントは `bun test`）、build（`windows-latest` で `wails3 package` によりインストーラーを作り、インストール・上書き・アンインストールを検証する）、installer-arm64（`windows-11-arm` で同じ x64 のインストーラーと exe を検証する）。`main` の CI が通るたびに、nightly（`vX.Y.Z-nightly.YYYYMMDD`。`X.Y.Z` は既存の正式版タグの最大の版の patch に 1 を足したもの）を GitHub Releases に prerelease として出す（Windows のインストーラー・Android の APK・macOS〔arm64。署名・公証・staple 済みの .app の zip〕・`NOTICE`・`SHA256SUMS.txt`。ousiass-license には登録しない。NF-D01・NF-D06）。**正式版**は `vX.Y.Z` タグの push か Run workflow のときだけ作り、Windows と macOS（arm64）の更新ファイルを更新用の Ed25519 鍵で署名して R2 に置き（置く前に HEAD で確かめ、あれば失敗）、全部そろってから ousiass-license の `POST /admin/v1/releases` に登録する（staging → production の順に同じ実行の中で。GitHub の Release は作らない。NF-D07）。Secret・Variable・Environment の名前は NF-D08、置き場所・使い方は [環境構築 §4](../environment/setup.md)。値が足りないときはスキップせず失敗する
 - マイグレーションは `internal/store/migrations/*.sql`（goose）を `embed` し、起動時に適用する。失敗時は起動中止（NF 可用性）
 
 ## 改訂履歴
@@ -522,3 +540,4 @@ sequenceDiagram
 | 1.35 | 2026-11-18 | §7.2 の同期のシーケンス図に、新着通知の対象（設定「通知するメール」。既定は「メインだけ」）を追記した | #395 |
 | 1.36 | 2026-11-19 | 内部の名前を `nefos-inbox` にそろえた（保存先 `%APPDATA%\Nefos Inbox`・資格情報・exe・配布ファイル名・Go モジュール）。更新確認は新しい名前のインストーラーを探す（旧名の添付も Release に付ける） | #402 |
 | 1.37 | 2026-11-24 | ローカルAI（Ollama。Windows のみ）を追加（#458）: ディレクトリ構成に `internal/localai`、§6 のデータの置き場所に `%LOCALAPPDATA%\Nefos Inbox\localai\ollama\{downloads,runtime,models}` と Ollama 自身が作る `%USERPROFILE%\.ollama` の鍵、§7.8 に導入 → 取得 → 生成の流れ（`Acquire`／アイドル停止）、§8 に設計判断（Ollama だけ・OpenAI 互換・`%LOCALAPPDATA%`・loopback は同意なし）を追記。`ai` の実装を 4 つ（`local` を追加）に更新 | #458 |
+| 1.38 | 2026-12-13 | アプリの更新を GitHub Releases から ousiass-license 経由に全面的に改めた（§5.1。確認は起動時・6 時間ごと・手動、検証は大きさ・SHA-256・Ed25519 署名、入れ替えは「今すぐ更新」のときだけ。Windows と macOS〔arm64〕。結果の報告と `pending.json`。旧名 hitomado の互換と `SHA256SUMS.txt` の照合は廃止）。§5.2 にライセンスの有効化と定期確認（`internal/licensing`・`internal/app/licensecore`）、§3 の構成図・§4 のレイヤーとディレクトリ構成・§6 のデータの置き場所（`license.json`・`updates/`）・発行イベント（`license:status`）・§9 の CI（nightly と正式版）を追記・修正した | ousiass-license 連携（#558・#559） |
