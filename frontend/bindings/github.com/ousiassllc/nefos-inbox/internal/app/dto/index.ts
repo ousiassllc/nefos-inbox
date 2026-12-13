@@ -30,6 +30,7 @@ export type {
     InboxZeroResult,
     InboxZeroSettings,
     Label,
+    LicenseStatus,
     LocalAIJob,
     LocalAIModel,
     LocalAIStatus,

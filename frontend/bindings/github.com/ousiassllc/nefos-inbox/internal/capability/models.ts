@@ -22,9 +22,14 @@ export interface Capabilities {
     "supportsTray": boolean;
 
     /**
-     * アプリ内の更新確認（定期確認・手動確認・新しい版のお知らせ）。ダウンロードと入れ替えは別（AppInfo.autoUpdateSupported）
+     * アプリ内の更新確認（ousiass-license 経由の定期確認・手動確認・新しい版のお知らせ）。ダウンロードと入れ替えは別（AppInfo.autoUpdateSupported）
      */
     "supportsAutoUpdate": boolean;
+
+    /**
+     * ライセンスの有効化・定期確認（ousiass-license）。Android は対象外
+     */
+    "supportsLicense": boolean;
 
     /**
      * ウィンドウの位置・サイズ・最大化の保存と復元

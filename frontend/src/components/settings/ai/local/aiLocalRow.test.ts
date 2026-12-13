@@ -23,6 +23,7 @@ function open(supportsLocalAi: boolean, cfg = {}) {
     supportsMcp: true,
     supportsTray: true,
     supportsAutoUpdate: true,
+    supportsLicense: true,
     supportsWindowState: true,
     singleInstance: true,
     touchUi: !supportsLocalAi,

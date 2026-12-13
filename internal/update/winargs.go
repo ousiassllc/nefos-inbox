@@ -11,13 +11,9 @@ const installerWait = 60
 //
 //	/S         サイレント（画面なし）。管理者権限は要らない（利用者ごとのインストール）
 //	/WAIT=60   アプリの終了を最大 60 秒待ってから上書きする
-//	/RELAUNCH  インストール完了後にアプリを起動し直す（「再起動して更新」のとき）
+//	/RELAUNCH  インストール完了後にアプリを起動し直す
 //
 // /D= は渡さない（前回のインストール先をインストーラーが引き継ぐ）。
-func installerArgs(opts LaunchOptions) []string {
-	args := []string{"/S", "/WAIT=" + strconv.Itoa(installerWait)}
-	if opts.Relaunch {
-		args = append(args, "/RELAUNCH")
-	}
-	return args
+func installerArgs() []string {
+	return []string{"/S", "/WAIT=" + strconv.Itoa(installerWait), "/RELAUNCH"}
 }

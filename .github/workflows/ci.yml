@@ -1,14 +1,15 @@
 name: CI
 
-# main への push は release.yml が（同じ CI を呼んだうえで）受ける。ここでも受けると同じ ref の
-# concurrency グループで互いにキャンセルし合うため、push トリガーは置かない。
+# main への push・タグの push・Run workflow は release.yml が（同じ CI を呼んだうえで）受ける。ここでも受けると
+# 同じコミットの CI が 2 本動くため、push トリガーは置かない。
 on:
   pull_request:
   workflow_call:
 
+# 同じ PR の古い実行は取り消す。release.yml からの呼び出しは run_id でグループを分け、取り消さない（ref だと、同じ ref の nightly と正式版が取り消し合う）。
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -134,9 +135,15 @@ jobs:
       - if: matrix.os == 'ubuntu-latest'
         run: bun test
         working-directory: frontend
+      # リリースのスクリプト（curl は偽物）と、Taskfile の版（正式版・nightly）の展開（--dry。wails3 task を使う）のテスト。
       - if: matrix.os == 'ubuntu-latest'
-        name: Release version script
-        run: bash .github/scripts/next-version_test.sh
+        name: Release scripts and Taskfile versions
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go install -tags purego github.com/wailsapp/wails/v3/cmd/wails3@"${WAILS_VERSION}"
+          bash .github/scripts/release-scripts_test.sh
+          bash .github/scripts/taskfile-version_test.sh
       - if: matrix.os == 'ubuntu-latest'
         name: Android ELF alignment check script
         run: bash build/android/scripts/check-elf-align_test.sh
@@ -297,7 +304,7 @@ jobs:
           if-no-files-found: error
 
   # macOS の .app（ad-hoc 署名）と zip を作って検査する（Apple Silicon は起動の確認つき。Intel はクロスビルドのみ）。
-  # 署名・公証はしない。この CI を workflow_call で呼ぶ release.yml（push）では動かさない（release.yml が同じ action でリリース用に作る）。
+  # 署名・公証はしない（Environment release の秘密を PR に渡さない）。release.yml からの呼び出しでは動かさない（release-macos.yml が署名・公証したものを作る）。
   macos:
     if: github.event_name == 'pull_request'
     strategy:

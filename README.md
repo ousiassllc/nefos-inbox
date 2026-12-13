@@ -5,13 +5,14 @@
   </picture>
 </h1>
 
-複数の Gmail／Google Workspace アドレスを 1 つの統合受信箱で扱い、**受信したアカウントから正しい送信元で返信できる**デスクトップアプリ（Windows。Android・macOS は試験段階の検証用配布）。アカウント切替と送信元の取り違えをなくすことが目的です。
+複数の Gmail／Google Workspace アドレスを 1 つの統合受信箱で扱い、**受信したアカウントから正しい送信元で返信できる**デスクトップアプリ（Windows・macOS〔Apple シリコン〕。Android は試験段階の検証用配布）。アカウント切替と送信元の取り違えをなくすことが目的です。
 
 旧称は Hitomado です。v0.1.46 までの Hitomado から上書き更新すると、データ（`%APPDATA%\Hitomado\` → `%APPDATA%\Nefos Inbox\`）・資格情報・インストール先・ショートカットは、新しい名前へ自動で引っ越します（再ログインは要りません）。アプリ ID（`jp.ousias.hitomado`）だけは、上書き更新を保つため変えていません。
 
-- 公開者のサーバーは持ちません。通信は利用者の PC と Google／AI プロバイダ（任意）／GitHub Releases（更新確認）の間だけで完結します。
+- 公開者のメール用のサーバーは持ちません。通信は利用者の PC と Google／AI プロバイダ（任意）の間で完結します。例外は、Ousiass のライセンス基盤 ousiass-license（`license.ousiass.com`。ライセンスの有効化・確認とアプリの更新だけ。メールの内容は送りません）です。
 - Gmail の制限付きスコープの審査（CASA）を避けるため、**利用者が自分の Google Cloud で OAuth クライアントを作る**方式（BYO OAuth）です。手順は [OAuth クライアントの作り方](#oauth-クライアントの作り方) を参照してください。
-- ライセンス: [AGPL-3.0](LICENSE)。依存ライブラリのライセンス表記（MPL-2.0 の依存のソース入手先を含む）は [NOTICE](NOTICE)（Release にも添付。インストール先には `NOTICE.txt` として入ります）
+- ソースのライセンス: [AGPL-3.0](LICENSE)。依存ライブラリのライセンス表記（MPL-2.0 の依存のソース入手先を含む）は [NOTICE](NOTICE)（nightly の Release にも添付。インストール先には `NOTICE.txt` として入ります）
+- 製品のライセンス（キー）: ousiass-license で発行されたキーを、設定の「ライセンス」タブ（Android では出ません）で有効にします。起動時と 24 時間ごとに確認し、サーバーに届かなくても保存済みのリースで 7 日間は使えます。この版は状態を表示して案内するだけで、キーが無い・停止中でも機能は止めません。購入・キーの発行・支払いは ousiass-license の側です。
 
 ## 主な機能
 
@@ -30,7 +31,7 @@
 
 ## インストール
 
-1. [Releases](https://github.com/ousiassllc/nefos-inbox/releases) から最新の `nefos-inbox-vX.Y.Z-windows-amd64-setup.exe` をダウンロードします。同じ Release の `SHA256SUMS.txt` でハッシュを確認できます（PowerShell: `Get-FileHash .\nefos-inbox-vX.Y.Z-windows-amd64-setup.exe -Algorithm SHA256`）。
+1. [Releases](https://github.com/ousiassllc/nefos-inbox/releases) から最新の nightly（prerelease。`vX.Y.Z-nightly.YYYYMMDD`）の `nefos-inbox-<タグ>-windows-amd64-setup.exe` をダウンロードします。同じ Release の `SHA256SUMS.txt` でハッシュを確認できます（PowerShell: `Get-FileHash .\nefos-inbox-<タグ>-windows-amd64-setup.exe -Algorithm SHA256`）。正式版（`vX.Y.Z`）は GitHub には出さず、ousiass-license で配ります。正式版の初回のインストールの配り方は未決で、当面は nightly のインストーラーを入れます（nightly を入れた人は自動では更新されません）。
 2. ダウンロードしたインストーラーを実行します。**管理者権限は要りません**。利用者ごとに `%LOCALAPPDATA%\Programs\Nefos Inbox` へ入ります（インストール先は画面で変えられます。旧名の Hitomado が入っていたときは、その場所・ショートカットを片づけて、こちらへ替わります）。初回は [SmartScreen の警告](#smartscreen-の警告について)が出ることがあります。
    - スタートメニューに「Nefos Inbox」が登録されます。デスクトップのショートカットは、インストール時に選んだときだけ作られます。
    - WebView2 ランタイムが無い PC では、インストーラーが一緒に入れます。
@@ -38,12 +39,13 @@
 
 動作環境: Windows 10（1809 以降）／Windows 11（x64。ARM64 の Windows 11 では x64 エミュレーションで動きます。ARM64 の Windows 10 は対象外）。WebView2 ランタイムが必要です（Windows 11 は標準搭載。未導入ならインストーラーが入れます）。
 
-Android と macOS の試験版（検証用。警告が出る前提）は、[Android 版](#android-版試験段階検証用)・[macOS 版](#macos-版試験段階検証用)を参照してください。
+Android の試験版（検証用）と macOS 版は、[Android 版](#android-版試験段階検証用)・[macOS 版](#macos-版apple-シリコン)を参照してください。
 
 ### 更新
 
-- アプリは起動時と 24 時間ごとに新しい版を確認し、あれば設定画面などに表示します（設定でオフにできます）。Windows 版は、新しい版を自動でダウンロードして `SHA256SUMS.txt` と照合し、「再起動して更新」を押したとき、または次にアプリを終了するときに入れ替えます（送信中・下書きの保存中は入れ替えません。設定の「自動アップデート」でオフにでき、オフならリンクを出すだけです）。ハッシュが合わないファイルは使わずに捨てます。
-- 更新するには、新しい版のインストーラーをそのまま実行します（**上書きインストール**）。前回の場所に入り、データ・アカウント・設定はそのまま残ります。Nefos Inbox が起動中なら、タスクトレイのアイコンから「終了」してから実行してください（起動中はインストーラーが先へ進めません）。
+- アプリの更新は ousiass-license 経由です（Windows〔x64〕と macOS〔Apple シリコン〕の**正式版**だけ。nightly と開発ビルドは更新しません）。起動時・6 時間ごと・設定の「更新を確認」で新しい版を確認し（設定でオフにできます）、あれば画面上部の帯と設定の「ライセンス」タブに「新しい版 {Version} があります（今は {AppVersion}）」とリリースノート・大きさを表示します。**自動では入れ替えず、強制もしません**。「今すぐ更新」を押したときだけ、更新ファイルをダウンロードして大きさ・SHA-256・署名を検証し、アプリを終了して入れ替え、新しい版を起動します（送信中・下書きの保存中は入れ替えません。検証に合わないファイルは捨てて入れ替えません。失敗しても元の版のまま使えます）。「あとで」を押すと、同じ版の帯は次の起動まで出ません。設定の「自動アップデート」（既定オン）がオンなら、新しい版を先にダウンロードして検証しておき、「再起動して更新」ですぐ入れ替えられます。
+- 旧名の `hitomado-*-setup.exe` の添付は外しました。旧い版（v0.1.58 以前。GitHub Releases で更新を確認していた版）は、更新の確認先が ousiass-license に切り替わるので追従できなくなります（利用者は開発者ご自身だけなので、移行の手順は用意しません）。
+- 手で更新するときは、新しい版のインストーラーをそのまま実行します（**上書きインストール**）。前回の場所に入り、データ・アカウント・設定はそのまま残ります。Nefos Inbox が起動中なら、タスクトレイのアイコンから「終了」してから実行してください（起動中はインストーラーが先へ進めません）。
 - 版番号は、インストーラー・アプリの設定画面・「アプリと機能」・`nefos-inbox.exe` のプロパティで同じ値です。
 
 ### アンインストール
@@ -62,7 +64,7 @@ Android と macOS の試験版（検証用。警告が出る前提）は、[Andr
 
 ### SmartScreen の警告について
 
-このアプリ（インストーラーも）は**コード署名をしていません**。インストーラーの初回実行時（とダウンロード直後）に「Windows によって PC が保護されました」という SmartScreen の警告が出ることがあります。
+Windows 版は**コード署名をまだしていません**（Microsoft の審査待ち。署名できたら対応します）。インストーラー・アプリの初回実行時（とダウンロード直後）に「Windows によって PC が保護されました」という SmartScreen の警告が出ることがあります。
 
 1. 警告画面の **「詳細情報」** をクリックします。
 2. 表示された **「実行」** をクリックします。
@@ -83,28 +85,25 @@ Windows 11 の**スマート アプリ コントロール（Smart App Control）
 
 ## Android 版（試験段階・検証用）
 
-Releases の `nefos-inbox-vX.Y.Z-android-arm64.apk`（arm64 の実機向け。`SHA256SUMS.txt` でハッシュを確認できます）を Android 12（API 31）以上の端末へ入れて試せます。Google Play では配布していません。OAuth クライアントは [Android で使う場合の OAuth クライアント](#android-で使う場合の-oauth-クライアント)を参照してください。
+Android は ousiass-license の対象外です（ライセンスの画面も、アプリ内の更新確認もありません。フォローアップ）。GitHub の nightly（prerelease）から手で入れます。Releases の nightly の `nefos-inbox-<タグ>-android-arm64.apk`（arm64 の実機向け。`SHA256SUMS.txt` でハッシュを確認できます）を Android 12（API 31）以上の端末へ入れて試せます。Google Play では配布していません。OAuth クライアントは [Android で使う場合の OAuth クライアント](#android-で使う場合の-oauth-クライアント)を参照してください。
 
 1. 端末の設定で、APK を開くアプリ（ブラウザ・ファイル）に「不明なアプリのインストール」を許可し、APK をインストールします。Play プロテクトの警告が出ることがあります。
 2. 起動して、Windows 版と同じように OAuth クライアントの登録・アカウントの追加をします。
 
 **警告が出る前提です（意図した状態です）。** Google Play では配布していないので、Play プロテクトの警告が出ることがあります。この APK は、リポジトリの管理者が保管する**固定の署名鍵**で署名していて、どの版も署名証明書が同じです。そのため:
 
-- **新しい版は、入っている版の上に上書きインストールできます**。アカウント・設定・下書きは残ります。新しい APK を開いて「更新」を選ぶか、PC に接続した端末なら `adb install -r nefos-inbox-vX.Y.Z-android-arm64.apk` を実行します。
-- **固定の鍵に切り替えた最初の版だけは、上書きできません。** それより前の APK は、版ごとに作る使い捨ての鍵で署名していたため、入れようとすると「アプリがインストールされていません」「競合するパッケージ」などで失敗します。この切り替えのときだけ、いったんアンインストールして入れ直します。**アプリのデータ（アカウント・設定・下書き）は消えます**。PC に接続した端末なら `adb uninstall jp.ousias.hitomado` の後に `adb install nefos-inbox-vX.Y.Z-android-arm64.apk`、端末だけなら「設定 → アプリ → Nefos Inbox → アンインストール」の後に新しい APK を入れます。次の版からは上書きで更新できます。
-- アプリ内で新しい版を確認してリンクを出しますが、自動では入れ替えません（新しい APK は Releases から入れてください）。
+- **新しい版は、入っている版の上に上書きインストールできます**。アカウント・設定・下書きは残ります。新しい APK を開いて「更新」を選ぶか、PC に接続した端末なら `adb install -r nefos-inbox-<タグ>-android-arm64.apk` を実行します。
+- **固定の鍵に切り替えた最初の版だけは、上書きできません。** それより前の APK は、版ごとに作る使い捨ての鍵で署名していたため、入れようとすると「アプリがインストールされていません」「競合するパッケージ」などで失敗します。この切り替えのときだけ、いったんアンインストールして入れ直します。**アプリのデータ（アカウント・設定・下書き）は消えます**。PC に接続した端末なら `adb uninstall jp.ousias.hitomado` の後に `adb install nefos-inbox-<タグ>-android-arm64.apk`、端末だけなら「設定 → アプリ → Nefos Inbox → アンインストール」の後に新しい APK を入れます。次の版からは上書きで更新できます。
+- アプリ内の更新確認はありません（新しい APK は Releases の nightly から手で入れてください）。
 - エミュレーター（x86_64）向けの APK は添付していません。
 
-## macOS 版（試験段階・検証用）
+## macOS 版（Apple シリコン）
 
-Releases の `nefos-inbox-vX.Y.Z-macos-arm64.zip`（Apple Silicon）または `nefos-inbox-vX.Y.Z-macos-amd64.zip`（Intel）をダウンロードし、`SHA256SUMS.txt` でハッシュを確認します（`shasum -a 256 nefos-inbox-vX.Y.Z-macos-arm64.zip`）。zip を開くと `Nefos Inbox.app` ができるので、`/Applications` などへ置いて起動します。動作環境は macOS 12 以上です。
+macOS 12 以上の Apple シリコン（arm64）に対応します。Intel Mac（darwin/amd64）向けは作りません。Releases の nightly の `nefos-inbox-<タグ>-macos-arm64.zip` をダウンロードし、`SHA256SUMS.txt` でハッシュを確認します（`shasum -a 256 nefos-inbox-<タグ>-macos-arm64.zip`）。zip を開くと `Nefos Inbox.app` ができるので、`/Applications` などへ置いて起動します。この `.app` は **Apple の Developer ID で署名し、公証（notarization）と staple を済ませています**。Gatekeeper の「開発元を検証できません」の警告や、右クリック →「開く」・`xattr` での検疫属性の削除は要りません（ダウンロードしたアプリとしての初回起動の確認は出ることがあります）。正式版は ousiass-license で配り、アプリ内の「今すぐ更新」で `.app` を差し替えて入れ替えます（設定の「ライセンス」タブ。zip を手で置き換える必要はありません。置き場所に書き込めないとき〔管理者権限が要る `/Applications` など〕は入れ替えず、元の版のまま使えます）。
 
-**警告が出る前提です（意図した状態です）。** この `.app` は ad-hoc 署名（`codesign -s -`）だけで、Apple の Developer ID の署名も公証もしていません。ダウンロードした直後は Gatekeeper が「開発元を検証できません」「壊れているため開けません」などの警告を出して起動を止めます。次のどちらかで開けます。
+nightly の署名・公証に使う値（GitHub の Environment `release` の Secret・Variable。名前は [非機能要件 NF-D08](docs/requirements/non-functional.md)、作り方・置き場所は [docs/environment/setup.md](docs/environment/setup.md)）が足りないときは、Mac のビルドは**失敗**します（署名のない・ad-hoc 署名の成果物を黙って出しません）。
 
-- 初回だけ、Finder で `Nefos Inbox.app` を **右クリック（Control＋クリック）→「開く」** を選び、確認で「開く」を押す（macOS 15 以降は、一度ブロックされたあとに「システム設定 → プライバシーとセキュリティ」の「このまま開く」を押す）。
-- ターミナルで検疫属性を外す: `xattr -dr com.apple.quarantine /Applications/Nefos Inbox.app`
-
-ダウンロード元が [公式の Releases](https://github.com/ousiassllc/nefos-inbox/releases) であることと、ハッシュが一致することを確認してから実行してください。データは `~/Library/Application Support/Nefos Inbox/`、資格情報はキーチェーン（サービス名 `Hitomado`）に保存します。アプリ内の更新確認は新しい版のリンクを出すだけで、自動では入れ替えません（新しい `.app` で置き換えてください。データは残ります）。実機での動作確認は限定的です。
+ダウンロード元が [公式の Releases](https://github.com/ousiassllc/nefos-inbox/releases) であることと、ハッシュが一致することを確認してから実行してください。データは `~/Library/Application Support/Nefos Inbox/`、資格情報はキーチェーン（サービス名 `Hitomado`）に保存します。実機での動作確認は限定的です。
 
 
 ## OAuth クライアントの作り方
@@ -151,16 +150,17 @@ OAuth 同意画面の公開ステータスが **外部かつ「テスト」** �
 - リフレッシュトークン・Client Secret・AI の API キー・ChatGPT ログインのトークンは **Windows 資格情報マネージャー**に保存します。ファイル・ログに平文では残りません。
 - ローカル DB（`%APPDATA%\Nefos Inbox\hitomado.db`）には、**メール本文・添付は保存しません**。保存するのは差出人・件名・日時・スニペット・ラベル・同期状態・宛先候補のみです。件名とスニペットは暗号化されないため、**BitLocker などのディスク暗号化の利用を推奨**します。
 - 保存した添付ファイルには Windows の Mark-of-the-Web（`Zone.Identifier` の `ZoneId=3`）を付けます。開くときに SmartScreen／保護ビューが働きます（FAT/exFAT など代替データストリーム非対応のボリュームでは付かず、保存自体は成功します）。
+- ライセンスのキーとリースは、アプリのデータ領域とは別のファイル（`os.UserConfigDir()` の下の `ousiass/nefos-inbox/license.json`。権限 0600）にだけ保存します（DB・ログ・資格情報マネージャーには置きません。画面にはマスクした形でしか出しません）。更新ファイルは大きさ・SHA-256・Ed25519 署名の検証に通るまで開かず、実行しません。
 - ログ（`%APPDATA%\Nefos Inbox\logs\`）にトークン・パスワード・OAuth 情報・本文・件名・宛先は出力しません（書き込む前に伏せます）。設定 → ログ から、フォルダを開く・書き出すことができます。形式・保持期間は [docs/mcp.md](docs/mcp.md#ログ) にあります。
 - ChatGPT のプランでのログイン（Sign in with ChatGPT）は OpenAI の公式画面（システムブラウザ）で行い、Nefos Inbox はパスワードもセッション Cookie も受け取りません。Codex CLI など他アプリの認証情報は読みません。Nefos Inbox は OpenAI の公式アプリではありません。使った分は ChatGPT の設定の使用状況（https://chatgpt.com/settings/usage）で確認でき、連携はそこから解除できます。
 - MCP サーバーは既定でオフです。オンにしても、アプリが作るトークン（Bearer）が無い接続は拒否します。既定は `127.0.0.1` のみで待ち受け、別のアドレス（tailnet など）は設定で明示的に許可したときだけです。トークンは Windows 資格情報マネージャーに保存し、再発行・無効化できます。MCP には送信の機能が無く、下書きは必ずあなたがアプリで確認して送ります。
-- アプリが行う外部通信先は次の 7 種類だけです。公開者のサーバーへは一切通信しません。テレメトリもありません。
+- アプリが行う外部通信先は次の 7 種類だけです。公開者のサーバーへは、ライセンス基盤 ousiass-license（下記）を除いて通信しません。テレメトリもありません。
   - Google OAuth（`accounts.google.com`／`oauth2.googleapis.com`／`openidconnect.googleapis.com`。認可・トークン更新・アドレス取得）
   - Gmail（`gmail.googleapis.com`。メールの取得・操作・送信）
   - AI プロバイダ（設定したもの。「AI で下書き」「AI で要約」や質問の送信を押したときだけ、スレッドの内容〔下書きは本文の一部・表示名・署名、要約・質問は全メッセージの本文など〕を送信）
   - ChatGPT のログイン（`auth.openai.com`。設定で「ChatGPT プラン」を選んでログインしたときだけ。認可・トークン更新・失効）。ChatGPT プランで下書きを作るときの送信先は `api.openai.com` です
   - TypeSafe AI（`api.typesafe.ai`。「機能ごとに使う AI」の Inbox Zero に TypeSafe AI を選んだときの、「Inbox Zero」ボタンを押したときだけ。スレッドごとに、最新のメッセージの差出人・件名・メールの形の手がかり（パートの種類・添付の種類と拡張子）・本文の先頭約 500 文字を送信します。初回に同意が必要で、同意前は送りません。広告・カレンダー・通知・ニュースレターがすべてオフ〔返信済みだけ〕のときは通信しません。TypeSafe AI 以外を選んだときは、上の AI プロバイダへ同じ内容を送ります）
-  - GitHub Releases（`api.github.com` で新バージョンの確認、`github.com` と配信元の `release-assets.githubusercontent.com` で Windows 版の自動アップデートのダウンロード。設定でオフにできます。macOS 版と Android 版は新しい版の確認と案内のリンクだけで、自動では入れ替えません）
+  - ousiass-license（`license.ousiass.com`。ライセンスの有効化・確認と、正式版の更新の確認・ダウンロード〔Ousiass の R2 の署名付き URL〕・結果の報告。送るのはライセンスキー・製品 ID・端末 ID・端末名・OS・arch・版・更新の結果だけで、メールの内容は送りません。更新の確認は設定でオフにできます。Android 版は通信しません）
   - ローカルAI（Ollama。Windows 版のみ。設定で「Ollama を導入」「取得」を押したときだけ）: Ollama 本体を `github.com`（と配信元の `*.githubusercontent.com`）からダウンロードし、モデルは Nefos Inbox が起動した Ollama が `registry.ollama.ai` から取得します。Ollama がそれ以外に `ollama.com` へ通信するかは確認できていません（クラウド機能は無効にして起動します）。「すでに動いているサーバーにつなぐ」を選んだときは、あなたが指定した Base URL へ生成の内容を送ります（`localhost` など PC 内のサーバーなら PC の外へは出ません）
 - 例外: メールのリモート画像は既定でブロックします。メッセージごとに「画像を表示」を押したときだけ、そのメールが参照する画像を WebView が直接取得します（取得先はメールの送信者が指定したホストです）。
 
@@ -225,9 +225,13 @@ task dev                        # 開発サーバー（wails3 dev）
 task check                      # CI と同等の検査（生成物の差分なし＋lint＋test）
 ```
 
-- 動作保証の対象は Windows です（Android・macOS は試験段階の検証用の配布です）。Linux では Go の単体テスト・フロントのテスト・lint を実行できますが、アプリ本体の実行確認は Windows で行ってください。Linux で Go をビルド・テストするときは GTK を使わない `CGO_ENABLED=0 go test -tags purego ./...` を使います。
-- `task dev`・`task build`（`VERSION` なし）の版は `0.0.0` です（`task package VERSION=X.Y.Z` で渡した値だけが配布物の版になります）。`0.0.0` の dev・ローカルビルドは更新確認も自動アップデートもしません（設定画面にも新しい版は出ません）。
-- **Android 版のビルド**（APK／AAB。`task android:package ARCH=arm64 VERSION=X.Y.Z` で `bin/nefos-inbox.apk`、`task android:install` で実機へ）の手順・署名・版番号は [docs/environment/android.md](docs/environment/android.md) にあります。まだ試験段階で、Google Play では配布していません（Releases の APK は検証用です）。
+- 動作保証の対象は Windows です（macOS は Apple シリコンで公証済みですが実機での確認は限定的、Android は試験段階の検証用の配布です）。Linux では Go の単体テスト・フロントのテスト・lint を実行できますが、アプリ本体の実行確認は Windows で行ってください。Linux で Go をビルド・テストするときは GTK を使わない `CGO_ENABLED=0 go test -tags purego ./...` を使います。
+- `task dev`・`task build`（`VERSION` なし）の版は `0.0.0` です（`task package VERSION=X.Y.Z` で渡した値だけが配布物の版になります）。`0.0.0` の dev・ローカルビルドと nightly は、更新の確認をしません（設定画面にも新しい版は出ません。ライセンスの有効化・確認は動きます）。
+- **Android 版のビルド**（APK／AAB。`task android:package ARCH=arm64 VERSION=X.Y.Z` で `bin/nefos-inbox.apk`、`task android:install` で実機へ）の手順・署名・版番号は [docs/environment/android.md](docs/environment/android.md) にあります。まだ試験段階で、Google Play では配布していません（Releases の nightly の APK は検証用です。ousiass-license の対象外）。
 - 仕様書は [docs/overview.md](docs/overview.md) のドキュメントマップから辿れます。
 - マージは squash／rebase せず、マージコミット方式です。コミットには `git commit -s`（Signed-off-by）を付けます。
-- リリースは自動です。`main` にマージされるたびに、GitHub Actions が最新の `v*` タグから patch を 1 つ上げたタグ（`v0.1.0` → `v0.1.1`。タグがまだ無ければ最初は `v0.1.0`）を作り、Windows 向けのインストーラー（`nefos-inbox-vX.Y.Z-windows-amd64-setup.exe`）・Android の APK（`nefos-inbox-vX.Y.Z-android-arm64.apk`）・macOS の zip（`nefos-inbox-vX.Y.Z-macos-arm64.zip`・`nefos-inbox-vX.Y.Z-macos-amd64.zip`）・`NOTICE`・`SHA256SUMS.txt` を Releases に添付します（Windows は署名なし、Android は固定鍵の署名（Google Play の署名ではありません）、macOS は ad-hoc 署名のみで、Windows・macOS は正式な署名・公証をしません）。どれか 1 つのビルドが失敗したら Release は作りません。Android の固定鍵は管理者が GitHub Secrets（`ANDROID_KEYSTORE_BASE64`・`ANDROID_KEYSTORE_PASSWORD`・`ANDROID_KEY_ALIAS`・`ANDROID_KEY_PASSWORD`）に登録します（鍵の作り方・登録の手順・控えは [docs/environment/android.md §4.1](docs/environment/android.md#41-リリースの固定鍵github-secrets310)）。Secrets が無いと、使い捨ての鍵では公開せず Release の Android のビルドが失敗します。PR の CI（フォークを含む）は Secrets を使わず、使い捨ての鍵でビルドします。手元でインストーラーを作るときは、Windows で [NSIS](https://nsis.sourceforge.io/)（`makensis`）を入れて `task package VERSION=X.Y.Z` を実行します（`bin/` に出力）。macOS の `.app`・zip は、macOS 上で `task package VERSION=X.Y.Z`（Apple Silicon なら arm64。Intel 向けは `ARCH=amd64` を付ける）で `bin/` に作れます。手でタグを打つ必要はありません。
+- リリースは 2 本立てです（詳細は [docs/requirements/non-functional.md の NF-D01・NF-D06〜D08](docs/requirements/non-functional.md)、仕組みは [docs/environment/setup.md §4](docs/environment/setup.md)）。
+  - **nightly**: `main` の CI が通るたびに、GitHub Actions が `vX.Y.Z-nightly.YYYYMMDD`（同じ日の 2 回目以降は `.2`・`.3`。`X.Y.Z` は既存の正式版タグ〔`vX.Y.Z`。v0.1.58 まで〕の最大の patch に 1 を足したもの）の prerelease を Releases に出します。Windows のインストーラー（`nefos-inbox-<タグ>-windows-amd64-setup.exe`）・Android の APK（`nefos-inbox-<タグ>-android-arm64.apk`）・macOS（arm64 のみ。署名・公証・staple 済みの .app の zip `nefos-inbox-<タグ>-macos-arm64.zip`）・`NOTICE`・`SHA256SUMS.txt` を添付します。ousiass-license には登録せず、nightly を入れた人は自動では更新されません。Windows は署名なし（フォローアップ）、Android は固定鍵の署名（Google Play の署名ではありません）です。旧名 `hitomado-*-setup.exe` の添付は外しました。どれか 1 つのビルドが失敗したら Release は作りません。Mac の署名・公証の値が足りないときは Mac のジョブが失敗します（Windows・Android の nightly は出ます）。
+  - **正式版**（`vX.Y.Z`）: タグ `vX.Y.Z` の push か Run workflow のときだけ作ります。Windows〔windows/amd64〕と macOS〔darwin/arm64〕を更新用の Ed25519 鍵で署名し、R2 に置いて、ousiass-license に登録します（staging → production の順に同じ実行の中で。GitHub の Release は作りません）。Secret・Variable・Environment の名前は [docs/environment/setup.md](docs/environment/setup.md) の該当節にあります。値が足りないときはスキップせず失敗します。Android は対象外です。
+  - Android の固定鍵は管理者が GitHub Secrets（`ANDROID_KEYSTORE_BASE64`・`ANDROID_KEYSTORE_PASSWORD`・`ANDROID_KEY_ALIAS`・`ANDROID_KEY_PASSWORD`）に登録します（鍵の作り方・登録の手順・控えは [docs/environment/android.md §4.1](docs/environment/android.md#41-リリースの固定鍵github-secrets310)）。Secrets が無いと、使い捨ての鍵では公開せず nightly の Android のビルドが失敗します。PR の CI（フォークを含む）は Secrets を使わず、使い捨ての鍵でビルドします。
+  - 手元でインストーラーを作るときは、Windows で [NSIS](https://nsis.sourceforge.io/)（`makensis`）を入れて `task package VERSION=X.Y.Z` を実行します（`bin/` に出力）。macOS の `.app`・zip は、macOS 上で `task package VERSION=X.Y.Z`（Apple Silicon の arm64）で `bin/` に作れます（署名・公証の値を渡さない手元のビルドは、公証をしない ad-hoc 署名になります）。

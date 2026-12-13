@@ -9,9 +9,7 @@ import * as realThread from '../../../bindings/github.com/ousiassllc/nefos-inbox
 import * as realEvents from '../../lib/events'
 
 const B = '../../../bindings/github.com/ousiassllc/nefos-inbox/internal/app'
-
 type Handler = (payload: unknown) => void
-
 // 他のテストファイルの lib/events モックが本物の import を汚すことがあるため、イベント名は固定で持つ。
 const EVENTS = {
   SYNC_UPDATED: 'sync:updated',
@@ -19,6 +17,8 @@ const EVENTS = {
   BEFORE_QUIT: 'app:before-quit',
   NOTIFY_OPEN_THREAD: 'notify:open-thread',
   UPDATE_AVAILABLE: 'update:available',
+  UPDATE_STATUS: 'update:status',
+  LICENSE_STATUS: 'license:status',
   LOCAL_AI_STATUS: 'localai:status',
 } as const
 

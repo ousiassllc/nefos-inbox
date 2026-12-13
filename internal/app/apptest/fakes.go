@@ -8,7 +8,6 @@ import (
 	"github.com/ousiassllc/nefos-inbox/internal/notify"
 	"github.com/ousiassllc/nefos-inbox/internal/oauth"
 	"github.com/ousiassllc/nefos-inbox/internal/secrets"
-	"github.com/ousiassllc/nefos-inbox/internal/update"
 )
 
 // FakeFlow は oauth.Flow のフェイク。Result／Err を返す。Block=true のときは ctx キャンセルか Complete まで待つ
@@ -183,39 +182,6 @@ func (f *FakeEmitter) Wait(ctx context.Context, name string, n int) []Emitted {
 		}
 		f.cond.Wait()
 	}
-}
-
-// FakeUpdate は update.Checker のフェイク。
-type FakeUpdate struct {
-	mu sync.Mutex
-
-	Release update.Release
-	Err     error
-	Calls   int
-}
-
-var _ update.Checker = (*FakeUpdate)(nil)
-
-// Latest は設定どおりの結果を返す。
-func (f *FakeUpdate) Latest(context.Context) (update.Release, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.Calls++
-	return f.Release, f.Err
-}
-
-// Set は実行中の Latest と競合しないように結果を差し替える。
-func (f *FakeUpdate) Set(rel update.Release, err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.Release, f.Err = rel, err
-}
-
-// CallCount は Latest の呼び出し回数を返す。
-func (f *FakeUpdate) CallCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.Calls
 }
 
 // FakePaths は deps.PathOpener のフェイク。開いたパスを記録する。

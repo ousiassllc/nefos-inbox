@@ -1,0 +1,109 @@
+name: Release macOS
+
+# release.yml の build-macos ジョブから呼ぶ（release.yml を読みやすい長さに保つために分けた）。
+# macOS（Apple シリコン = arm64 だけ。Intel は作らない）の .app を Developer ID Application で署名し、Apple の公証を通して staple し、zip にする。
+# Environment release の Secret・Variable を使う（呼び出し元の Secret を渡す必要はない）。
+# nightly（kind=nightly）は zip と SHA256SUMS.txt の行を GitHub Release に足す。正式版（kind=release）は更新ファイルを artifact で渡す。
+# 署名・公証の Secret・Variable が足りないときは失敗する（ad-hoc 署名の成果物を黙って出さない。Windows・Android の nightly は Mac と別のジョブなので出る）。
+on:
+  workflow_call:
+    inputs:
+      kind:
+        description: release（正式版）か nightly
+        type: string
+        required: true
+      tag:
+        description: タグ（vX.Y.Z、または vX.Y.Z-nightly.YYYYMMDD[.N]）
+        type: string
+        required: true
+      sha:
+        description: ビルドするコミット
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  WAILS_VERSION: v3.1.0
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    # 公証の待ち（notarytool --timeout 30m）を含めても、止まったジョブを抱え続けない
+    timeout-minutes: 90
+    # 署名・公証の秘密は Environment release に置く
+    environment: release
+    permissions:
+      contents: write
+    env:
+      KIND: ${{ inputs.kind }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Windows と同じコミットをビルドする
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      # 足りない名前を全部出して失敗する（値は出さない）。足りなければ何も作らない
+      - name: Check the signing and notarization names
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ vars.APPLE_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: bash .github/scripts/check-release-names.sh release
+      # 一時キーチェーンを作り、証明書を入れ、.p8 を一時ファイルに書く。終わりの teardown（if: always()）で必ず消す。
+      # GITHUB_ENV に出るのは、キーチェーンのパス・証明書のハッシュ・.p8 のパスだけ（秘密ではない）
+      - name: Set up the temporary signing keychain
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: bash .github/scripts/macos-keychain.sh setup
+      # .app を作って Developer ID で署名し、公証して staple し、zip にして検査する（build/darwin/Taskfile.yml の package）。
+      # MACOS_KEYCHAIN・MACOS_SIGN_IDENTITY・APPLE_API_KEY_PATH は上のステップが GITHUB_ENV に書いたもの
+      - name: Build, sign and notarize the app (version is injected from the tag)
+        uses: ./.github/actions/build-macos
+        env:
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ vars.APPLE_API_ISSUER_ID }}
+        with:
+          version: ${{ env.TAG }}
+          arch: arm64
+      - name: Add to the nightly release
+        if: ${{ env.KIND == 'nightly' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          zip="nefos-inbox-${TAG}-macos-arm64.zip"
+          cp "bin/$zip" "dist/$zip"
+          # Windows・Android のジョブが作った SHA256SUMS.txt を取り、zip の行を足す（再実行しても行が重ならないよう、同名の行は先に除く）
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p SHA256SUMS.txt -D dist --clobber
+          grep -vF "$zip" dist/SHA256SUMS.txt > dist/SHA256SUMS.new || true
+          (cd dist && shasum -a 256 "$zip" >> SHA256SUMS.new)
+          mv dist/SHA256SUMS.new dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "dist/$zip" dist/SHA256SUMS.txt --clobber
+      # 自動更新で配るファイル（ステープル済みの .app の zip。中身は nightly の zip と同じ作り）。名前に v は付けない（R2 のキーと同じ）
+      - name: Name the update file
+        if: ${{ env.KIND == 'release' }}
+        run: |
+          mkdir -p update
+          cp "bin/nefos-inbox-${TAG}-macos-arm64.zip" "update/nefos-inbox-${TAG#v}-darwin-arm64.zip"
+      - name: Hand over the update file
+        if: ${{ env.KIND == 'release' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-macos
+          path: update/*
+          retention-days: 7
+          if-no-files-found: error
+      # 成功・失敗・取り消しのどれでも、一時キーチェーンと .p8 を消す
+      - name: Remove the temporary keychain and the .p8
+        if: ${{ always() }}
+        run: bash .github/scripts/macos-keychain.sh teardown

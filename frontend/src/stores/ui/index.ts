@@ -31,15 +31,17 @@ export interface Alert {
   retry?: () => void
 }
 
-export type BannerKind = 'offline' | 'needs_reauth' | 'update' | 'sync_error'
+export type BannerKind = 'offline' | 'needs_reauth' | 'license' | 'update' | 'sync_error'
 
 export interface Banner {
   /** 同一 key のバナーは 1 つにまとめる */
   key: string
   kind: BannerKind
   message: string
-  /** バナー内のアクション（再接続・リンクを開く等） */
-  action?: { label: string; run: () => void }
+  /** バナー内のアクション（再接続・今すぐ更新等）。loading の間は押せず、進行表示を出す。 */
+  action?: { label: string; run: () => void; loading?: boolean }
+  /** 2 つ目のアクション（「あとで」など）。 */
+  secondary?: { label: string; run: () => void }
 }
 
 export type DialogName = 'settings' | 'addAccount' | 'sendConfirm'

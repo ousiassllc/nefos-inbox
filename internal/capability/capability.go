@@ -1,7 +1,7 @@
 // Package capability は実行している OS で「アプリが提供する機能」を表す。
 // デスクトップ（Windows 版）は全機能、Android は MCP サーバー・トレイ・多重起動の防止・ウィンドウ状態の保存復元を提供しない
-// （Issue #89）。Android のアプリ内の更新は「新しい版のお知らせとダウンロードページのリンク」だけで、ダウンロードと入れ替えはしない
-// （Android の APK は Google Play で配布していない検証用で、アプリ内で APK を入れ替える仕組みを持たない。新しい版は Releases から入れる。NF-D05）。代わりに Android はタッチ操作中心の画面（Issue #87）を使う。
+// （Issue #89）。Android は ousiass-license の対象外（更新配信が受け付ける OS は windows・darwin・linux だけ）で、ライセンスの確認も
+// アプリ内の更新確認も持たない（APK は GitHub の nightly prerelease から入れる。NF-D05）。代わりに Android はタッチ操作中心の画面（Issue #87）を使う。
 //
 // 機能の有無は OS 名ではなくこの値で判断する（フロントへは PlatformService.GetCapabilities で渡す）。
 // 判定の中身は OS に依存しない純粋な関数・値で、現在の OS を決めるのは current_android.go／current_other.go だけ。
@@ -16,7 +16,8 @@ type Capabilities struct {
 	OS                  string `json:"os"`                  // runtime.GOOS と同じ表記（表示・ログ用。機能の判断には使わない）
 	SupportsMCP         bool   `json:"supportsMcp"`         // 内蔵 MCP サーバー（待ち受け・設定・トークン）
 	SupportsTray        bool   `json:"supportsTray"`        // システムトレイと、× で終了せずトレイへ格納する動作
-	SupportsAutoUpdate  bool   `json:"supportsAutoUpdate"`  // アプリ内の更新確認（定期確認・手動確認・新しい版のお知らせ）。ダウンロードと入れ替えは別（AppInfo.autoUpdateSupported）
+	SupportsAutoUpdate  bool   `json:"supportsAutoUpdate"`  // アプリ内の更新確認（ousiass-license 経由の定期確認・手動確認・新しい版のお知らせ）。ダウンロードと入れ替えは別（AppInfo.autoUpdateSupported）
+	SupportsLicense     bool   `json:"supportsLicense"`     // ライセンスの有効化・定期確認（ousiass-license）。Android は対象外
 	SupportsWindowState bool   `json:"supportsWindowState"` // ウィンドウの位置・サイズ・最大化の保存と復元
 	SingleInstance      bool   `json:"singleInstance"`      // 多重起動の防止（2 つ目のプロセスは既存ウィンドウを前面に出して終了する）
 	TouchUI             bool   `json:"touchUi"`             // タッチ操作中心の画面（幅に応じて 1 画面ずつ進む表示・44px のタップ領域）。有効なら最小ウィンドウ幅の制限も外す
@@ -26,16 +27,16 @@ type Capabilities struct {
 // OSWindows は Windows の OS 名（runtime.GOOS と同じ表記）。
 const OSWindows = "windows"
 
-// Desktop はデスクトップ OS（Windows など）の機能。MCP・トレイ・更新確認・ウィンドウ状態・多重起動の防止はすべて有効で、タッチ UI は無効（3 ペイン固定）。
+// Desktop はデスクトップ OS（Windows など）の機能。MCP・トレイ・ライセンス・更新確認・ウィンドウ状態・多重起動の防止はすべて有効で、タッチ UI は無効（3 ペイン固定）。
 // ローカル AI（SupportsLocalAI）は os が Windows のときだけ有効（macOS・Linux では導入・起動の仕組みを持たない）。
 func Desktop(os string) Capabilities {
 	return Capabilities{
-		OS: os, SupportsMCP: true, SupportsTray: true, SupportsAutoUpdate: true, SupportsWindowState: true, SingleInstance: true,
+		OS: os, SupportsMCP: true, SupportsTray: true, SupportsAutoUpdate: true, SupportsLicense: true, SupportsWindowState: true, SingleInstance: true,
 		SupportsLocalAI: os == OSWindows,
 	}
 }
 
-// Android は Android の機能。更新確認とタッチ UI だけが有効で、MCP・トレイ・ウィンドウ状態・多重起動の防止は無効。
+// Android は Android の機能。タッチ UI だけが有効で、MCP・トレイ・ライセンス・更新確認・ウィンドウ状態・多重起動の防止は無効。
 func Android() Capabilities {
-	return Capabilities{OS: OSAndroid, SupportsAutoUpdate: true, TouchUI: true}
+	return Capabilities{OS: OSAndroid, TouchUI: true}
 }

@@ -7,12 +7,13 @@ import { isTokenRevokedMessage } from './tokenRevoked'
 
 export const MAX_BANNERS = 2
 
-/** 小さいほど優先（オフライン → 要再接続 → 更新あり → 同期エラー）。 */
+/** 小さいほど優先（オフライン → 要再接続 → ライセンス → 更新あり → 同期エラー）。 */
 const PRIORITY: Record<BannerKind, number> = {
   offline: 0,
   needs_reauth: 1,
-  update: 2,
-  sync_error: 3,
+  license: 2,
+  update: 3,
+  sync_error: 4,
 }
 
 /** key が重複したら先勝ち。優先度が同じなら入力順を保つ。 */
@@ -31,7 +32,7 @@ export interface BannerSources {
   accounts: { id: string; displayName: string }[]
   statuses: Record<string, string>
   statusMessages: Record<string, string>
-  /** uiStore に積まれたバナー（更新あり等） */
+  /** uiStore に積まれたバナー（ライセンス・更新あり等） */
   extra: Banner[]
   reconnect: (accountId: string) => void
   /** 設定の OAuth クライアントタブを開く */

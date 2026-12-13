@@ -16,6 +16,7 @@ type Services struct {
 	// LocalAI はローカルAI（Ollama。#458）。Deps.LocalAI が nil なら全メソッドが UNSUPPORTED。登録は capability.SupportsLocalAI の OS だけ。
 	LocalAI *LocalAIService
 	App     *AppService
+	License *LicenseService
 	Log     *LogService
 	MCP     *MCPService
 }
@@ -36,6 +37,7 @@ func NewServices(d *Deps) *Services {
 		AI:      NewAIService(d, compose),
 		LocalAI: NewLocalAIService(d),
 		App:     NewAppService(d),
+		License: NewLicenseService(d),
 		Log:     NewLogService(d),
 		MCP:     NewMCPService(d, mcpcore.New((*deps.Deps)(d), inbox)),
 	}

@@ -12,7 +12,7 @@ import (
 
 func TestDesktopEnablesEverythingButTouchUI(t *testing.T) {
 	assert.Equal(t, capability.Capabilities{
-		OS: "windows", SupportsMCP: true, SupportsTray: true, SupportsAutoUpdate: true, SupportsWindowState: true, SingleInstance: true,
+		OS: "windows", SupportsMCP: true, SupportsTray: true, SupportsAutoUpdate: true, SupportsLicense: true, SupportsWindowState: true, SingleInstance: true,
 		SupportsLocalAI: true,
 	}, capability.Desktop("windows"))
 	assert.False(t, capability.Desktop("windows").TouchUI, "デスクトップは 3 ペイン固定（タッチ UI なし）")
@@ -26,13 +26,14 @@ func TestLocalAIIsWindowsOnly(t *testing.T) {
 	assert.False(t, capability.Android().SupportsLocalAI)
 }
 
-func TestAndroidKeepsUpdateCheckAndTouchUIOnly(t *testing.T) {
-	assert.Equal(t, capability.Capabilities{OS: "android", SupportsAutoUpdate: true, TouchUI: true}, capability.Android())
+// Android は ousiass-license の対象外なので、ライセンスも更新確認も持たない。
+func TestAndroidKeepsTouchUIOnly(t *testing.T) {
+	assert.Equal(t, capability.Capabilities{OS: "android", TouchUI: true}, capability.Android())
 }
 
 func TestZeroValueDisablesEverything(t *testing.T) {
 	c := capability.Capabilities{}
-	assert.False(t, c.SupportsMCP || c.SupportsTray || c.SupportsAutoUpdate || c.SupportsWindowState || c.SingleInstance || c.TouchUI || c.SupportsLocalAI)
+	assert.False(t, c.SupportsMCP || c.SupportsTray || c.SupportsAutoUpdate || c.SupportsLicense || c.SupportsWindowState || c.SingleInstance || c.TouchUI || c.SupportsLocalAI)
 }
 
 // このテストを実行するホスト（Android ではない）の Current はデスクトップの機能になる。
@@ -49,5 +50,5 @@ func TestPlatformServiceReturnsGivenCapabilities(t *testing.T) {
 func TestCapabilitiesJSONKeys(t *testing.T) {
 	b, err := json.Marshal(capability.Android())
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"os":"android","supportsMcp":false,"supportsTray":false,"supportsAutoUpdate":true,"supportsWindowState":false,"singleInstance":false,"touchUi":true,"supportsLocalAi":false}`, string(b))
+	assert.JSONEq(t, `{"os":"android","supportsMcp":false,"supportsTray":false,"supportsAutoUpdate":false,"supportsLicense":false,"supportsWindowState":false,"singleInstance":false,"touchUi":true,"supportsLocalAi":false}`, string(b))
 }

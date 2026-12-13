@@ -8,7 +8,7 @@
 
 | 項目 | 採用 |
 |------|------|
-| バックエンド | Go 1.26 系（開発機の確認値: go1.26.11）。`go.mod` の `go` 行で下限を固定（標準ライブラリの脆弱性修正を含むパッチ版。CI・リリースの `setup-go` もこの版を入れる。上げるときは `govulncheck`（§4.1 の `vulncheck`）の結果に合わせる） |
+| バックエンド | Go 1.26 系（開発機の確認値: go1.26.12）。`go.mod` の `go` 行で下限を固定（標準ライブラリの脆弱性修正を含むパッチ版。CI・リリースの `setup-go` もこの版を入れる。上げるときは `govulncheck`（§4.1 の `vulncheck`）の結果に合わせる） |
 | デスクトップ基盤 | Wails v3（バージョンは `go.mod` で固定） |
 | フロントエンド | Vue 3＋TypeScript＋Vite＋Pinia |
 | **パッケージマネージャ** | **bun 固定**（開発機の確認値: 1.3.14）。`npm`／`yarn`／`pnpm`／`npx` は使わない。ロックファイルは `bun.lock` のみコミットする |
@@ -18,7 +18,7 @@
 | 行数管理 | Linterly |
 | Git Hooks | Lefthook |
 | タスクランナー | Taskfile（Wails v3 の標準。テンプレートの `npm` 呼び出しは `bun` に置換する） |
-| CI／配布 | GitHub Actions、GitHub Releases |
+| CI／配布 | GitHub Actions。nightly は GitHub Releases の prerelease、正式版は ousiass-license（更新ファイルは R2。§4.2） |
 | Swagger／OpenAPI | **対象外**（HTTP API を持たない。契約は [バインディング仕様](../api/endpoints.md)） |
 
 ## 2. ディレクトリ構造
@@ -30,11 +30,11 @@ nefos-inbox/
 ├─ .github/actions/build-installer/  # exe とインストーラーを作る共通手順（CI・リリースで共用）
 ├─ .github/actions/setup-android/    # JDK・Android SDK・NDK の用意（ci.yml の android ジョブと release.yml で共用。§4.1）
 ├─ .github/actions/build-android-apk/  # Android の release APK を作る共通手順（CI・リリースで共用。android.md §8）
-├─ .github/actions/build-macos/      # macOS の .app と zip を作る共通手順（CI・リリースで共用。§4.4）
-├─ .github/scripts/          # next-version.sh（リリースのタグ決定）とそのテスト、test-installer.ps1（インストーラーの検証）、gen-notice.ts（NOTICE の生成・検査。§4.3）、prepare-android-signing.sh（APK の署名鍵の選択）とそのテスト
-├─ .github/workflows/        # ci.yml, release.yml, android-e2e.yml（手動実行のみの Android E2E）
+├─ .github/actions/build-macos/      # macOS の .app と zip を作る共通手順（CI・リリースで共用。署名・公証はリリースだけ。§4.4）
+├─ .github/scripts/          # リリースのスクリプト一式とそのテスト（release-plan.sh・next-nightly-tag.sh・check-release-names.sh・check-update-pubkey.sh・sign-update-file.sh・r2-put.sh・register-release.sh・macos-keychain.sh と、curl-config.sh・fake-curl.sh。release-scripts_test.sh がまとめて流す。§4.2）、taskfile-version_test.sh（Taskfile の版の展開のテスト）、test-installer.ps1（インストーラーの検証）、gen-notice.ts（NOTICE の生成・検査。§4.3）、prepare-android-signing.sh（APK の署名鍵の選択）とそのテスト
+├─ .github/workflows/        # ci.yml, release.yml（nightly・正式版の入口）, release-macos.yml・release-update.yml（release.yml から呼ぶ。§4.2）, android-e2e.yml（手動実行のみの Android E2E）
 ├─ build/windows/nsis/       # project.nsi（NSIS インストーラー定義）
-├─ build/darwin/             # macOS 版（.app）の Info.plist・アイコン・Taskfile（§4.4）
+├─ build/darwin/             # macOS 版（.app）の Info.plist・アイコン・Taskfile・署名（sign.sh）・公証（notarize.sh）（§4.4）
 ├─ build/android/            # Android 版の Gradle プロジェクト・Taskfile・検査スクリプト（android.md。テンプレートからの変更点は CUSTOMIZATIONS.md）
 ├─ .golangci.yml
 ├─ .linterly.yml
@@ -87,11 +87,11 @@ task dev                        # 開発サーバー（wails3 dev）
 |--------|------|
 | `task dev` | `wails3 dev`（フロントは `bun run dev`）。版は `-X` なしで `main.go` の既定値 `0.0.0`（§4.3 版番号） |
 | `task build` | `wails3 build`（Windows・macOS では実行中の OS 向けの成果物。`VERSION=X.Y.Z` で版を埋め込む。既定は `0.0.0`） |
-| `task package` | `wails3 package VERSION=X.Y.Z`（Windows: `build` のあと NSIS で `bin/nefos-inbox-vX.Y.Z-windows-amd64-setup.exe` を作る。§4.3。macOS: `bin/Nefos Inbox.app`〔ad-hoc 署名〕と `bin/nefos-inbox-vX.Y.Z-macos-<arch>.zip` を作る。`ARCH=arm64`〔既定は実行中の Mac〕／`amd64`。§4.4） |
+| `task package` | `wails3 package VERSION=X.Y.Z`（Windows: `build` のあと NSIS で `bin/nefos-inbox-vX.Y.Z-windows-amd64-setup.exe` を作る。§4.3。macOS: `bin/Nefos Inbox.app`〔環境変数 `MACOS_SIGN_IDENTITY` があれば Developer ID 署名・公証・staple、無ければ ad-hoc 署名〕と `bin/nefos-inbox-vX.Y.Z-macos-<arch>.zip` を作る。nightly は `VERSION=X.Y.Z-nightly.YYYYMMDD[.N]`。`ARCH=arm64`〔既定は実行中の Mac〕／`amd64`。§4.4） |
 | `task generate` | `sqlc generate` と `wails3 generate bindings` |
 | `task lint` | `golangci-lint run`、`bunx biome ci`、`bun run typecheck`、`bunx linterly check` |
 | `task fmt` | `golangci-lint fmt`、`bunx biome format --write` |
-| `task test` | `go test ./...`、`bun test`（`frontend/` で実行） |
+| `task test` | `go test ./...`、リリースのスクリプトのテスト（`bash .github/scripts/release-scripts_test.sh`。§4.2）、`bun test`（`frontend/` で実行） |
 | `task check` | `generate` の差分なし確認＋`lint`＋`test`（CI と同等） |
 | `task android:package` ほか | Android 版（APK／AAB）。手順・署名・版番号・CI は [Android ビルド](android.md) |
 
@@ -101,13 +101,13 @@ task dev                        # 開発サーバー（wails3 dev）
 ### 3.4 秘密情報
 
 - リポジトリ・CI に OAuth クライアントの Client ID／Secret、AI の API キー、トークンを置かない。これらは利用者が実行時に入力し、資格情報ストアに保存する（[NF-S01](../requirements/non-functional.md#1-セキュリティ)）
-- CI は Gmail・AI への実通信を行わない。外部クライアントはインターフェース越しのフェイクでテストする（[NF §10](../requirements/non-functional.md)）。CI で使うシークレットは `GITHUB_TOKEN` のみ
+- CI は Gmail・AI への実通信を行わない。外部クライアントはインターフェース越しのフェイクでテストする（[NF §10](../requirements/non-functional.md)）。PR の CI（`ci.yml`）で使うシークレットは `GITHUB_TOKEN` のみ。リリース CI（`release.yml`）だけが、Environment・リポジトリの Secrets を使う（名前の一覧は §4.2.1。値はコード・docs・ログに書かない）
 
 ## 4. CI/CD
 
 ### 4.1 `ci.yml`
 
-- トリガー: `pull_request`、`workflow_call`（`release.yml` から呼ぶ）。`main` への push は `release.yml` 経由で実行する（§4.2）。同一ブランチの古い実行は `concurrency` でキャンセルする
+- トリガー: `pull_request`、`workflow_call`（`release.yml` から呼ぶ）。`main` への push・タグの push・Run workflow は `release.yml` 経由で実行する（§4.2）。`concurrency` は PR 番号ごと（同じ PR の古い実行はキャンセルする）。`release.yml` からの呼び出しは run ごとに別のグループで、キャンセルしない（`ref` でグループを分けると、同じ ref の nightly と正式版が互いの CI を取り消す）
 
 ```mermaid
 flowchart LR
@@ -121,12 +121,12 @@ flowchart LR
 | ジョブ | 実行環境 | 内容 |
 |--------|----------|------|
 | `lint` | ubuntu-latest | `go mod tidy -diff`、`golangci-lint run`、**android タグ側の Go lint**（`GOOS=android`・CGO なしの `golangci-lint run`）、**windows タグ側の Go lint**（`GOOS=windows`・`GOARCH=amd64`・CGO なしの `golangci-lint run`）、**e2e タグ側の Go lint**（`CGO_ENABLED=0 golangci-lint run --build-tags purego,e2e`。`.golangci.yml` の `build-tags` を上書きするので `purego` も付ける）、`bunx biome ci`、`vue-tsc --noEmit`、`bunx linterly check`、**生成物の差分検査**（`sqlc generate` と `wails3 generate bindings` のあと `git diff --exit-code`）、**`NOTICE` の最新性検査**（`bun .github/scripts/gen-notice.ts --check`。§4.3） |
-| `test` | マトリクス: ubuntu-latest／windows-latest | `go vet ./...`、`go test ./...`（両 OS）、`go test -race ./internal/...`（ubuntu のみ。`-race` は cgo が要るのでこのステップだけ `CGO_ENABLED=1`・`-tags=purego`）。`bun test`（フロント、`frontend/` で実行）は ubuntu のみ（OS 非依存のため）。ubuntu のみで、E2E 用ビルドタグ（`e2e`）の Go コードの検査（`CGO_ENABLED=0`・`-tags=purego,e2e` の `go vet ./internal/e2e/... .` と `go test ./internal/e2e/...`。エミュレーターは使わない。[Android ビルド §8](android.md)）、シェルスクリプトの単体テスト 3 本、Android ランチャーアイコンの検査も走らせる。単体テスト 3 本: 版番号の決定（`.github/scripts/next-version_test.sh`。§4.2）、Android の `libwails.so` の 16KB アライン検査（`build/android/scripts/check-elf-align_test.sh`。[Android ビルド](android.md)）、Android 署名鍵の選択（`.github/scripts/prepare-android-signing_test.sh`。`keytool` のため JDK 17 を入れてから実行）。アイコンの検査: ランチャーアイコンの PNG が元の SVG の書き出し結果と一致するか（`build/android/scripts/gen-icons.py --check` と `gen_icons_test.py`。Chrome・Pillow が要る。[Android ビルド §6.2](android.md)） |
+| `test` | マトリクス: ubuntu-latest／windows-latest | `go vet ./...`、`go test ./...`（両 OS）、`go test -race ./internal/...`（ubuntu のみ。`-race` は cgo が要るのでこのステップだけ `CGO_ENABLED=1`・`-tags=purego`）。`bun test`（フロント、`frontend/` で実行）は ubuntu のみ（OS 非依存のため）。ubuntu のみで、E2E 用ビルドタグ（`e2e`）の Go コードの検査（`CGO_ENABLED=0`・`-tags=purego,e2e` の `go vet ./internal/e2e/... .` と `go test ./internal/e2e/...`。エミュレーターは使わない。[Android ビルド §8](android.md)）、シェルスクリプトの単体テスト 4 本、Android ランチャーアイコンの検査も走らせる。単体テスト 4 本: リリースのスクリプト一式（`.github/scripts/release-scripts_test.sh`。nightly のタグ決め・種別の判定・Secret の名前と公開鍵の確認・更新ファイルの署名・R2・登録。curl は偽物で、ネットワークには出ない。§4.2）、Taskfile の版（正式版・nightly）の展開（`.github/scripts/taskfile-version_test.sh`。§4.3 版番号。`wails3` を入れてから実行）、Android の `libwails.so` の 16KB アライン検査（`build/android/scripts/check-elf-align_test.sh`。[Android ビルド](android.md)）、Android 署名鍵の選択（`.github/scripts/prepare-android-signing_test.sh`。`keytool` のため JDK 17 を入れてから実行）。アイコンの検査: ランチャーアイコンの PNG が元の SVG の書き出し結果と一致するか（`build/android/scripts/gen-icons.py --check` と `gen_icons_test.py`。Chrome・Pillow が要る。[Android ビルド §6.2](android.md)） |
 | `vulncheck` | ubuntu-latest | `govulncheck ./...`（`CGO_ENABLED=0`・`-tags=purego`。バージョンは `env` の `GOVULNCHECK_VERSION`）。コードから到達できる標準ライブラリ・依存の既知の脆弱性があると失敗する |
 | `android` | ubuntu-latest | `pull_request` のみ（`release.yml` からの呼び出しでは動かさない）。release APK（arm64）と AAB を作って検査し、アーティファクトに上げる（使い捨ての署名鍵。PR のコードに固定鍵を渡さないので、Secrets は使わない。[Android ビルド §8](android.md)） |
 | `build` | windows-latest | `needs: [lint, test]`。`wails3 package` でインストーラーを作り（版 `0.99.1` と `0.99.2` の 2 つ）、`.github/scripts/test-installer.ps1` で **インストール → 起動中の上書き拒否 → 上書き → アンインストール** を実機で検証する（§4.3）。新しい方のインストーラーを Actions のアーティファクトに保存 |
 | `installer-arm64` | windows-11-arm（ARM64 の実機） | `needs: build`。`build` の x64 の成果物で、同じ `test-installer.ps1` と、exe の 15 秒の起動確認を通す（#13。§4.3「ARM64 の扱い」） |
-| `macos` | macos-latest（マトリクス: `arm64`／`amd64`） | `pull_request` のみ（`release.yml` からの呼び出しでは動かさない）。`.github/actions/build-macos` で `.app`（ad-hoc 署名）と zip を版 `0.99.1` で作って検査し（§4.4）、zip をアーティファクトに上げる。`arm64` は起動して 10 秒生きていることも確認する（`amd64` は arm64 ランナーでのクロスビルドなので起動しない） |
+| `macos` | macos-latest（マトリクス: `arm64`／`amd64`） | `pull_request` のみ（`release.yml` からの呼び出しでは動かさない。署名・公証は Environment `release` の秘密が要るので、PR では行わない）。`.github/actions/build-macos` で `.app`（ad-hoc 署名）と zip を版 `0.99.1` で作って検査し（§4.4）、zip をアーティファクトに上げる。`arm64` は起動して 10 秒生きていることも確認する（`amd64` は arm64 ランナーでのクロスビルドなので起動しない） |
 
 補足: `.github/workflows/android-e2e.yml`（`workflow_dispatch` のみ。PR の CI には含めない）が、KVM つきの x86_64 エミュレーター（API 35）で Android の E2E を回す（手動実行で通ることを確認済み。実機の arm64 は未確認）。手順と位置づけは [Android ビルド §17](android.md#17-実機エミュレーターでの-e2ewebview-のクラッシュ対策性能90)。
 
@@ -135,12 +135,78 @@ flowchart LR
 
 ### 4.2 `release.yml`
 
-- トリガー: `main` への push（PR のマージ）。タグの push では動かさない。手でタグを打つ必要はない
-- 版番号: `.github/scripts/next-version.sh` が決める。最新の安定版タグ（`vX.Y.Z`。`-rc1` などハイフン付きは無視）から patch を 1 つ上げる（`v0.1.0` → `v0.1.1`）。安定版タグがまだ無ければ最初の版は `v0.1.0`。そのコミットに既に安定版タグがあれば（失敗した run の再実行）、それをそのまま使う。minor／major を上げる手順は定めていない（最新のタグを基準にするだけなので、より大きい版のタグがあれば次の patch はそこから上がる）。テストは `.github/scripts/next-version_test.sh`（CI の `test` ジョブ・ubuntu で実行）
-- 直列化: ワークフロー全体を `concurrency: release`（`cancel-in-progress: false`）で 1 本ずつ実行し、同時にマージされても版番号がぶつからない。待機中の run は最新の 1 本だけが残るため、間に挟まったコミットは単独のリリースにならず、次のリリースに含まれる
-- 内容: 同じコミットで `ci.yml`（lint・test・Windows ビルドとインストーラーの検証）を呼んで通したうえで、windows-latest で `wails3 package VERSION=<タグから v を除いた値>`（§4.3。`-X main.version`・exe のファイルバージョン・インストーラーの表示が同じ値になる。更新確認の比較に使う）→ インストーラー `nefos-inbox-<タグ>-windows-amd64-setup.exe`・`NOTICE`（リポジトリ直下のファイル。§4.3）を作る。v0.1.46 以前の自動アップデート向けに、同じ中身のインストーラーを旧名 `hitomado-<タグ>-windows-amd64-setup.exe` でも添付する（`Legacy installer name` のステップ。[§4.3「配布ファイル名の互換」](#43-windows-インストーラー)）。あわせて、`ci.yml` の `android`・`macos` ジョブと同じ composite action（`.github/actions/build-android-apk`・`build-macos`）で、Android の APK `nefos-inbox-<タグ>-android-arm64.apk`（ubuntu-latest。Secrets の固定鍵で署名し、固定鍵が無ければ使い捨ての鍵で公開せず失敗する。Secrets の名前と登録の手順は [Android ビルド §4.1](android.md#41-リリースの固定鍵github-secrets310)）と macOS の zip `nefos-inbox-<タグ>-macos-arm64.zip`・`nefos-inbox-<タグ>-macos-amd64.zip`（macos-latest。§4.4）を作る（Windows・Android・macOS は別々のジョブで並列に動く）。`publish` ジョブがこれらの成果物（Actions のアーティファクト `release-*`）を集め、全成果物（Windows・Android・macOS・`NOTICE`。Windows のインストーラーは旧名のコピーも含む）の `SHA256SUMS.txt`（`sha256sum`）を作り、`gh release create <タグ> --target <コミット>` でタグと GitHub Release を成果物つきで同時に作る。**どのビルドが 1 つ失敗しても `publish` は動かず、Release は作られない**（成果物の欠けた Release を出さない。直したあと同じコミットの run を再実行する）。アプリ内の更新確認（Windows の自動アップデート）は `SHA256SUMS.txt` から Windows インストーラーの行だけを使い、Android・macOS の添付が増えても影響を受けない（`internal/update` のテストで確認）（[NF-D01](../requirements/non-functional.md#8-配布更新)）。Release が既にある場合（失敗した run の再実行）は、タグが同じコミットを指すときだけ成果物を上書きし、別のコミットなら失敗させる。CI が落ちたらリリースは作られない。ビルドは `contents: read`、タグ作成と公開だけ `contents: write`。コード署名は行わない（NF-D02）
-- `ci.yml` は `main` への push では動かさない（`release.yml` が同じ CI を呼ぶ。両方で動かすと同じ ref の `concurrency` で互いにキャンセルする）。PR では従来どおり動く
-- マージは squash／rebase せず、マージコミット方式（リポジトリ規約）
+リリースの CI。配布は **nightly**（GitHub Releases の prerelease）と**正式版**（ousiass-license だけ）の 2 本立て（[NF-D01](../requirements/non-functional.md#8-配布更新)・NF-D07）。種別・タグ・版・ビルドするコミットは `plan` ジョブが決める（`.github/scripts/release-plan.sh`）。workflow は 3 本に分けてある（`release.yml` の本体、Mac の `release-macos.yml`、正式版の登録の `release-update.yml`。どちらも `release.yml` から `workflow_call` で呼ぶ）。
+
+| 入口 | 種別 | 内容 |
+|------|------|------|
+| `main` への push（PR のマージ） | nightly | `plan` が `.github/scripts/next-nightly-tag.sh` で `vX.Y.Z-nightly.YYYYMMDD`（日付は UTC。同じ日の 2 回目以降は `.2`・`.3`。`X.Y.Z` は既存の正式版タグ〔`vX.Y.Z`。`-rc1` や nightly は数えない〕の最大の patch +1。正式版が 1 つも無ければ `v0.1.0`）を決める。そのコミットに nightly のタグが既にあれば同じタグ（再実行）、より新しい nightly か正式版に含まれる古いコミットなら何もしない。タグは GitHub Release を作るときに付く |
+| タグ `v*` の push | 正式版 | `^v[0-9]+\.[0-9]+\.[0-9]+$` のタグだけ。それ以外の形（`-rc1` など）の push は何もしない。タグのコミットは `origin/main` の履歴にあること（無ければ失敗） |
+| Run workflow（`workflow_dispatch`） | 正式版 | `tag` に既存の正式版タグを入れ、**Use workflow from でも同じタグを選ぶ**（ref の先頭とタグのコミットが違うと失敗する。別のコミットの CI を通して出さないため）。`tag` を空にすると、選んだ ref の先頭のコミット（`main` の履歴にあること）に、最大の正式版タグの patch +1 のタグを `create-tag` ジョブが付ける（ビルドが成功したあと、R2 に置く前） |
+
+`main` への push で動くのは nightly だけ。正式版は上の 2 つだけで、`main` に入るたびには作らない。nightly のタグ（`-nightly.`）の push では何もしない（GITHUB_TOKEN で付けたタグの push は workflow を起動しないので、二重には出ない）。
+
+```mermaid
+flowchart LR
+  P[plan] --> C[ci<br/>lint・test・build]
+  P --> PF[preflight<br/>正式版のみ]
+  C --> W[build-windows]
+  PF --> W
+  C --> A[android<br/>nightly のみ]
+  W --> N[nightly-release<br/>nightly のみ]
+  A --> N
+  N --> M[build-macos<br/>release-macos.yml]
+  PF --> M
+  M --> T[create-tag<br/>Run workflow・tag 空のみ]
+  W --> T
+  T --> U[update-release<br/>release-update.yml<br/>staging → production]
+```
+
+（`build-macos` は、nightly では `nightly-release` が成功したあと、正式版では `ci`・`preflight` が成功したあとに動く。`create-tag`・`update-release` は正式版だけ。）
+
+- **ci**: 呼び出したコミットで `ci.yml`（§4.1。lint・test・Windows のインストーラーの検証まで）を必ず通す。`android`・`macos` ジョブは PR 用で、ここでは動かない。落ちたらリリースは作らない。
+- **nightly の成果物**（すべて 1 つの Release に付く。1 つでも作れなければ Release を作らない）: Windows インストーラー `nefos-inbox-<タグ>-windows-amd64-setup.exe`（署名なし。NF-D02）、Android の APK `nefos-inbox-<タグ>-android-arm64.apk`（固定鍵で署名。[Android ビルド §8](android.md)）、`NOTICE`、`SHA256SUMS.txt`。Windows と Android がそろったら `nightly-release` が Release を作り（`gh release create --prerelease --latest=false`。Release が既にある場合〔再実行〕は、タグが同じコミットを指すときだけ成果物を上書きし、別のコミットなら失敗させる）、そのあとに `build-macos` が `nefos-inbox-<タグ>-macos-arm64.zip`（Developer ID で署名・公証・staple した .app の zip。§4.4）と `SHA256SUMS.txt` の行を足す（macOS は **arm64 だけ**。Mac が止まっても Windows・Android の nightly は出る）。ousiass-license には登録せず、nightly を入れた人は自動では更新されない。旧名 `hitomado-*-setup.exe` の添付は外した。
+- **正式版の更新ファイル**: Windows `nefos-inbox-<X.Y.Z>-windows-amd64-setup.exe`（署名なし）と macOS `nefos-inbox-<X.Y.Z>-darwin-arm64.zip`（staple 済みの .app を `ditto -c -k --keepParent` で固めたもの）。名前に `v` は付けない。Android は ousiass-license の対象外で、正式版では作らない。`build-windows`・`build-macos` が artifact（`update-windows`・`update-macos`。7 日残る）で `update-release` に渡す。
+- **更新ファイルの署名・R2・登録**（`release-update.yml`。`update` ジョブ。**staging → production の順に 1 つずつ**〔`max-parallel: 1`・`fail-fast`。staging が失敗したら production は動かさない〕、環境ごとに別の鍵・バケット・トークン）: ① 各ファイルを `UPDATE_SIGNING_KEY`（Ed25519 の秘密鍵、PKCS#8 の PEM）で署名する（`sign-update-file.sh`。署名対象は `ousiass-update/v1`・製品 ID・版・OS・arch・SHA-256 の 6 行）② R2 に `nefos-inbox/<X.Y.Z>/<os>-<arch>/<ファイル名>` で置く（`r2-put.sh`。置く前に HEAD で確かめ、同じキーが既にあれば上書きせず失敗する）③ すべて置けてから、ousiass-license に `POST /admin/v1/releases` を 1 回送る（`register-release.sh`。登録した時点で公開される。201 以外は応答の `error.code` だけを出して失敗する）。製品 ID は `nefos-inbox`、配る OS・arch は `windows/amd64` と `darwin/arm64`。**正式版は GitHub Release を作らない**（ousiass-license だけで配り、GitHub に置くのは nightly だけ）。
+- **失敗した版は新しい版番号で出し直す**: 登録済みの版・R2 に置いたファイルは上書きできない（ousiass-license は 409 を返す）。片方の環境だけ登録できた場合も同じ。タグを打ち直さず、次の patch の `vX.Y.Z` を出す。Windows・macOS のビルドや署名の途中で落ちて、まだ R2 に何も置いていないときは、同じ run を再実行してよい。
+- **直列化**: nightly は `concurrency: release-nightly`（`cancel-in-progress: false`）で 1 本ずつ実行し、同時にマージされても版番号がぶつからない。待機中の run は最新の 1 本だけが残り、間に挟まったコミットは単独の nightly にならず次の nightly に含まれる。正式版は run ごとに別のグループで、nightly の待機に置き換えられない。`update` は同じ版・同じ環境を同時に動かさない。Mac のジョブには 90 分の `timeout-minutes` がある（公証の待ち 30 分を含む）。
+- **権限**: 既定は `contents: read`。`contents: write` は、nightly の Release を作る `nightly-release`・Release に足す `build-macos`・`create-tag` だけ。秘密は、それを使うステップの `env` にだけ渡す（job 全体には置かない）。R2・ousiass-license の認証は `curl -K -`（標準入力で設定を渡す）で、コマンドライン・ログ・artifact に出さない。Mac の証明書・API キーは一時キーチェーン・一時ファイルに置き、終わりに必ず消す（`macos-keychain.sh`。§4.4）。
+- **ランナー**: `ubuntu-latest`（`plan`・`preflight`・`android`・`nightly-release`・`create-tag`・`update`）、`windows-latest`（`build-windows`）、`macos-latest`（Apple シリコン。`build-macos`）。self-hosted は使わない。
+- **スクリプトのテスト**: `.github/scripts/release-scripts_test.sh` が、`next-nightly-tag`・`release-plan`・`check-release-names`・`check-update-pubkey`・`sign-update-file`・`r2-put`・`register-release` の各 `_test.sh` を流す（CI の `test` ジョブと `task test`）。R2・ousiass-license への通信は、PATH の先頭に置く偽の `curl`（`fake-curl.sh`）に差し替えて記録を検査する（ネットワークに出ない）。Taskfile の版の展開は `taskfile-version_test.sh`（§4.3 版番号）。
+
+#### 4.2.1 Secrets・Variables・Environments の名前
+
+値はコード・docs・ログ・PR に書かない（public リポジトリ）。名前だけを定める。**GitHub の Environment `staging`・`production`・`release` と Secret・Variable は、悠太さんが作る**（実装の PR は作らない・書き換えない）。
+
+| 置き場所 | Secret | Variable | 使う workflow・ステップ |
+|----------|--------|----------|------------------------|
+| Environment `staging`・`production`（それぞれ別の値） | `UPDATE_SIGNING_KEY`（Ed25519 の秘密鍵。PKCS#8 の PEM）・`UPDATE_SIGNING_KID`（`upd-nefos-inbox-<年>-<世代>`）・`R2_CI_ACCESS_KEY_ID`・`R2_CI_SECRET_ACCESS_KEY`・`CF_ACCESS_CLIENT_ID`・`CF_ACCESS_CLIENT_SECRET`・`ADMIN_API_TOKEN` | `LICENSE_BASE_URL`（`https://license-staging.ousiass.com`／`https://license.ousiass.com`）・`R2_ACCOUNT_ID`・`R2_BUCKET`（`ousiass-updates-staging`／`ousiass-updates-production`） | `preflight`（名前の確認・公開鍵の確認）、`release-update.yml`（署名・R2・登録） |
+| Environment `release` | `MACOS_CERTIFICATE_P12_BASE64`・`MACOS_CERTIFICATE_PASSWORD`・`APPLE_API_KEY_P8_BASE64` | `APPLE_API_KEY_ID`・`APPLE_API_ISSUER_ID`・`APPLE_TEAM_ID` | `preflight`（正式版）、`release-macos.yml`（nightly・正式版の署名・公証） |
+| リポジトリの Secrets（今のまま） | `ANDROID_KEYSTORE_BASE64`・`ANDROID_KEYSTORE_PASSWORD`・`ANDROID_KEY_ALIAS`・`ANDROID_KEY_PASSWORD` | — | `release.yml` の `android`（nightly。[Android ビルド §4.1](android.md#41-リリースの固定鍵github-secrets310)） |
+
+- `ADMIN_API_TOKEN` は staging にも staging 専用の値を置く（ousiass-license の setup.md は production だけと書くが、staging へも登録するため両方に置く）。
+- `UPDATE_SIGNING_KID` は Secret のため、Actions のログでは kid が `***` と伏せ字になる（`check-update-pubkey.sh` の失敗メッセージもそのため。kid は鍵を作った人が知っている）。
+- アプリ側の環境変数 `NEFOS_LICENSE_ENV`（空・`production`＝本番、`staging`＝staging、それ以外＝基盤を使えない）で、接続先とリース用・更新用の鍵の表を切り替える（NF-D08）。リリース CI は使わない。
+
+**値が無いときの振る舞い（スキップせず失敗する）**
+
+| 場面 | 振る舞い |
+|------|----------|
+| 正式版 | 最初の `preflight`（`staging`・`production`・`release` の 3 環境を並べて確かめる。`fail-fast` を切ってあるので 1 回で全部見える）が、足りない名前（Secret・Variable）と、形の正しくない Variable（`LICENSE_BASE_URL`・`R2_ACCOUNT_ID`・`R2_BUCKET`）を**全部並べて**失敗する（`check-release-names.sh`。値は出さない。空白だけの値も「無い」）。何もビルドしない |
+| 正式版 | `UPDATE_SIGNING_KEY` から作った公開鍵と `UPDATE_SIGNING_KID` が、アプリに埋め込む表 `internal/licensing/updatekeys.go` の該当環境（`stagingUpdateKeys`・`productionUpdateKeys`）に無ければ、`preflight` が失敗する（`check-update-pubkey.sh`。アプリが検証できない版を登録しない）。表は今は両方空なので、鍵を作って ousiass-license の管理画面 A-07 に登録したあと、同じ値を表に入れる PR を先にマージする。1 行 1 鍵 `"<kid>": "<base64>",` の書式を変えない（CI が grep で読む） |
+| nightly | Mac の署名・公証の Secret・Variable（Environment `release`）が足りなければ、`build-macos` が失敗する（ad-hoc 署名の成果物を黙って出さない）。Windows・Android の nightly は Mac と別のジョブなので出る |
+| nightly | Android の固定鍵の Secrets が無い・一部だけのときは `android` が失敗し、その nightly の Release は作られない（[Android ビルド §4.1](android.md#41-リリースの固定鍵github-secrets310)） |
+| どちらも | R2・ousiass-license の通信エラー、HEAD で既にある（200）、登録が 201 以外は失敗する（リトライしない）。失敗した版は新しい版番号で出し直す |
+
+#### 4.2.2 悠太さんの作業
+
+実装の PR とは別に、次を悠太さんが行う（それまで正式版の CI は止まる。nightly は Windows・Android は出るが、Mac は署名の値が無いので失敗する）。
+
+1. **更新用の Ed25519 鍵**: 鍵ペアを作る（秘密鍵は PKCS#8 の PEM。例: `openssl genpkey -algorithm ed25519`）。kid を `upd-nefos-inbox-<年>-<世代>` で決める。公開鍵（32 バイトを標準 base64）を ousiass-license の管理画面 A-07 に登録する。秘密鍵と kid を Environment `staging`・`production` の Secret `UPDATE_SIGNING_KEY`・`UPDATE_SIGNING_KID` に入れる（環境ごとに別の鍵にする）。同じ公開鍵の行を `internal/licensing/updatekeys.go` の該当環境の表に入れる PR を出す。
+2. **R2**: バケット `ousiass-updates-staging`・`ousiass-updates-production` と、そのバケットだけに書き込み・読み取り（HEAD）できる CI 用の API トークンを用意し、Environment の `R2_CI_ACCESS_KEY_ID`・`R2_CI_SECRET_ACCESS_KEY`・Variable `R2_ACCOUNT_ID`・`R2_BUCKET` に入れる。
+3. **ousiass-license**: 製品 `nefos-inbox`（`update_platforms` は `windows/amd64,darwin/arm64`）を登録し、管理 API の Access サービストークン（`CF_ACCESS_CLIENT_ID`・`CF_ACCESS_CLIENT_SECRET`）と `ADMIN_API_TOKEN` を環境ごとに入れる。Variable `LICENSE_BASE_URL` を環境ごとに入れる。
+4. **Apple**: Developer ID Application 証明書（.p12 を base64 にしたもの）とそのパスワード、App Store Connect の API キー（.p8 を base64 にしたもの・キー ID・Issuer ID）、Team ID を Environment `release` に入れる。
+5. **Environment の Deployment branches を `main` と `v*` タグだけに制限する**（推奨。`staging`・`production`・`release` のすべて）。`workflow_dispatch` は任意のブランチから動かせるため、秘密を持つ環境を使えるコミットを、`main` と正式版のタグに絞る（`release-plan.sh` も、正式版のコミットが `main` の履歴にあることを確かめる）。nightly（`main`）・正式版（タグ、または `main` の Run workflow）はどちらもこの制限で動く。
+6. Windows のコード署名は Microsoft の審査待ちで、今は行わない（署名できたら別の Issue で足す。フォローアップ）。Android は ousiass-license の対象外（フォローアップ）。
 
 ### 4.3 Windows インストーラー
 
@@ -148,7 +214,7 @@ flowchart LR
 
 | 項目 | 内容 |
 |------|------|
-| ファイル名 | `nefos-inbox-vX.Y.Z-windows-amd64-setup.exe`（`NOTICE` と `SHA256SUMS.txt` を同じ Release に添付） |
+| ファイル名 | `nefos-inbox-vX.Y.Z-windows-amd64-setup.exe`（nightly は `nefos-inbox-vX.Y.Z-nightly.YYYYMMDD[.N]-windows-amd64-setup.exe`。`NOTICE` と `SHA256SUMS.txt` を同じ nightly の Release に添付する。正式版の更新ファイルは `nefos-inbox-<X.Y.Z>-windows-amd64-setup.exe`〔`v` なし。R2 と ousiass-license に置く。§4.2〕）。Windows のコード署名はしない（NF-D02） |
 | 権限・場所 | 利用者ごと（`RequestExecutionLevel user`）。既定 `%LOCALAPPDATA%\Programs\Nefos Inbox`（v0.1.46 までは `...\Programs\Hitomado`。上書き更新で替わる。下の「旧名の掃除」）。UAC は出ない |
 | ショートカット | スタートメニュー（必須）。デスクトップは任意（インストーラーのコンポーネント選択。既定はオフ、サイレントでも作らない）。ファイル名は製品の表示名の `Nefos Inbox.lnk`（表示名に揃える） |
 | タスクバーのアイコン | インストール・アンインストールの最後に `SHChangeNotify(SHCNE_ASSOCCHANGED)` でシェルのアイコンキャッシュの更新を促す（NSIS）。アプリは、メインウィンドウが表示されるたびに exe のアイコンリソース（ID 3）から `ICON_BIG`・`ICON_SMALL` を設定し直す（`internal/platform/windowicon_windows.go`）ので、上書き更新後に古いアイコンが残りにくい。ショートカット・プロセスへの AppUserModelID の付与は行わない（既存のピン留めを書き換えられず、付けると二重のボタンになる恐れが実機なしでは潰せないため。根拠と再検討の条件は [§4.3.2](#432-タスクバーのアイコンと-appusermodelid391)。#391）。実機での確認手順は [windows-verification.md の H](windows-verification.md#h-タスクバーのアイコンと-appusermodelid391) |
@@ -156,8 +222,8 @@ flowchart LR
 | 上書き更新 | 新しい版のインストーラーを実行するだけ。前回の `InstallLocation` に入り、exe と登録内容を置き換える。起動中の `nefos-inbox.exe` は置き換えられないため（実行中の exe を書き込みで開けるかで判定）、画面ありなら終了を促して再試行させ、サイレント（`/S`）なら何も変えずエラーコード 5 を設定して中止する（CI で終了コード 5 を確認。ウイルス対策ソフトが exe を一時的に掴んでいる間も同じ扱いになるため、少し待って再実行する）。自動アップデート（NF-D03）は同じインストーラーをサイレントで使う: `/S`（サイレント）・`/WAIT=秒`（サイレント実行のとき、起動中の `nefos-inbox.exe` の終了を最大その秒数〔上限 300〕待ってから上書きする。省略時は待たずに終了コード 5。CI の `test-installer.ps1` が両方を確かめる）・`/RELAUNCH`（成功後にインストール先の `nefos-inbox.exe` を起動する。`.onInstSuccess`）・`/D=パス`（最後の引数・引用符なし）。アプリは終了処理の最後にインストーラーを分離した子プロセスで起動してから終了する（[overview §5.1](../architecture/overview.md#51-自動アップデートwindows-版nf-d03)） |
 | 旧名の掃除（表示名の変更、#399） | 製品の表示名は「Nefos Inbox」。「アプリと機能」のキー名（`jp.ousias.hitomado`）は変えない（変えると別アプリ扱いになり、上書き更新できなくなる）。exe 名・インストール先・データ・資格情報の名前の変更は、下の「旧名の掃除（内部名の変更、#402）」で扱う。表示名を変える前の版に上書きインストールすると、インストーラーが旧名の `HKCU\Software\Classes\AppUserModelId\Hitomado`（通知の登録。新しい登録 `...\AppUserModelId\Nefos Inbox` はアプリが起動時に作る）とスタートメニューの `Hitomado.lnk` を消す。旧名の `Hitomado.lnk` がデスクトップにあったときだけ、デスクトップに `Nefos Inbox.lnk` を作り直す（無かったときは作らない） |
 | 旧名の掃除（内部名の変更、#402） | 内部の名前を `nefos-inbox`、フォルダ名を `Nefos Inbox` にそろえた。exe は `hitomado.exe` → `nefos-inbox.exe`、既定のインストール先は `%LOCALAPPDATA%\Programs\Hitomado` → `%LOCALAPPDATA%\Programs\Nefos Inbox`。上書きインストールのとき、インストーラーが旧名のものを片づける: 旧い場所（既定の旧名の場所に入っていたとき。利用者が別の場所を選んでいたときはその場所のまま）の `hitomado.exe`・`NOTICE.txt`・`uninstall.exe` とフォルダ（空になったときだけ）、スタートメニュー／デスクトップの `Hitomado.lnk`（デスクトップに旧ショートカットがあったときは `Nefos Inbox.lnk` を新しい exe 向けに作る。スタートメニューの `Nefos Inbox.lnk` は新しい exe へ張り替える）、旧名の通知用の登録、WebView2 のデータ置き場（`%APPDATA%\hitomado.exe` → `%APPDATA%\nefos-inbox.exe`。新しい側が既にあれば旧い側を消す）。「アプリと機能」の登録（キー名は同じ）は新しい `InstallLocation`・`UninstallString` に書き換わる。起動中の旧い `hitomado.exe`（v0.1.46 までのアプリが更新のために起動したインストーラーが待つ相手）も、`/WAIT=秒` の間は終了を待ち、終わらなければ終了コード 5 で中止する。データ（`%APPDATA%\Hitomado\` → `%APPDATA%\Nefos Inbox\`）と資格情報の引っ越しはインストーラーではなく、アプリが起動時に行う（§4.3.1） |
-| 配布ファイル名の互換（#402） | v0.1.46 以前のアプリの自動アップデートは、Release の添付から `hitomado-vX.Y.Z-windows-amd64-setup.exe` と、`SHA256SUMS.txt` のその名前の行を探す（`internal/update/stage.go` の `InstallerName`・`parseChecksum`。名前が無いと `ErrAssetMissing` で更新できない）。そのため `release.yml` は、同じ中身のインストーラーを `nefos-inbox-vX.Y.Z-windows-amd64-setup.exe` と、旧名の `hitomado-vX.Y.Z-windows-amd64-setup.exe` の両方で添付し、`SHA256SUMS.txt` にも両方の行を載せる。新しい版のアプリは `nefos-inbox-…` だけを探す。旧い版が使われなくなったら、旧名の添付を外す。Android の APK・macOS の zip は自動アップデートの対象ではないので、`nefos-inbox-…` だけを添付する |
-| 版番号 | `VERSION=X.Y.Z` 1 つから、`-X main.version`（アプリの表示・更新確認）、exe のファイルバージョン（`build/windows/info.generated.json` を `generate:syso` の前に書く。git 管理外）、インストーラーの表示と「アプリと機能」の `DisplayVersion` を作る。X.Y.Z 以外はビルドを失敗させる。`VERSION` を渡さない場合の既定値は `0.0.0` で、ルートの `Taskfile.yml` の `includes`（`windows`）の `vars`（`APP_VERSION`）に 1 か所だけ書く（コマンドラインの `VERSION` は、各 Taskfile 先頭の `vars` からは見えず、`includes` の `vars` からは見えるため）。`task dev` は `-X` を付けないため、アプリの表示・更新確認には `main.go` の `version` の既定値（`internal/update` の `DevVersion`）が使われる。この既定値と、`build/config.yml` の `info.version`（Wails テンプレート由来。`task dev` が `-config` で読むファイルだが、`info.version` を使う手順はこのリポジトリにない）、`build/windows/wails.exe.manifest` の `assemblyIdentity` の版（exe に埋め込まれる。`VERSION` とは連動しない固定値）、`frontend/package.json` の `version`（`private` で、フロントのコードや生成物から参照しない。配布物の版とは連動しない）は `0.0.0` に揃えてあり、`VERSION` の既定値を変えるときは `Taskfile.yml`・`main.go`（`DevVersion`）・`config.yml`・manifest・`frontend/package.json` も一緒に変える。`0.0.0` は dev・ローカルビルド専用の版で、更新確認をしない（通信せず、「新しい版あり」にもしない）。配布物（`VERSION=X.Y.Z`。CI の `0.99.x` を含む）の更新確認は変わらない |
+| 配布ファイル名の互換（#402） | v0.1.46 以前のアプリの自動アップデートは、Release の添付から `hitomado-vX.Y.Z-windows-amd64-setup.exe` を探していたため、同じ中身を旧名でも添付していた。v0.1.58 までの GitHub Releases での更新確認は、ousiass-license 経由の更新（NF-D03）に切り替えたので廃止し、旧名 `hitomado-*-setup.exe` の添付は外した（旧い版は新しい版へ追従できなくなる。利用者が悠太さんご自身だけなので、移行は用意しない）。新しい版のアプリは `nefos-inbox-…` の名前だけを扱う |
+| 版番号 | `VERSION`（正式版は `X.Y.Z`、nightly は `X.Y.Z-nightly.YYYYMMDD[.N]`。タグから `v` を除いたもの）1 つから、`-X main.version`（アプリの表示・更新確認。VERSION そのまま。nightly は正式版でないとアプリが分かる）を作り、exe のファイルバージョン（`build/windows/info.generated.json` を `generate:syso` の前に書く。git 管理外）、インストーラーの表示と「アプリと機能」の `DisplayVersion`、macOS の `Info.plist`、Android の `versionName` には数値の `X.Y.Z`（`NUM_VERSION`。VERSION の先頭の数字 3 つだけを正規表現で切り出す。リソースは数字 3 つ以外を受け付けない）を入れる。インストーラーの名前は VERSION そのまま（`nefos-inbox-vX.Y.Z-nightly.YYYYMMDD-windows-amd64-setup.exe`）。この 2 つ以外の形はビルドを失敗させる。`VERSION` を渡さない場合の既定値は `0.0.0` で、ルートの `Taskfile.yml` の `includes`（`windows`・`darwin`・`android`）の `vars`（`APP_VERSION`・`NUM_VERSION`）に 1 か所だけ書く。展開は `.github/scripts/taskfile-version_test.sh` が `--dry` で確かめる（`1.0.73-nightly.20261213` の数値の版が `0.0.0` に落ちないこと。nefos-spec で起きた不具合の回帰テスト）（コマンドラインの `VERSION` は、各 Taskfile 先頭の `vars` からは見えず、`includes` の `vars` からは見えるため）。`task dev` は `-X` を付けないため、アプリの表示・更新確認には `main.go` の `version` の既定値（`internal/update` の `DevVersion`）が使われる。この既定値と、`build/config.yml` の `info.version`（Wails テンプレート由来。`task dev` が `-config` で読むファイルだが、`info.version` を使う手順はこのリポジトリにない）、`build/windows/wails.exe.manifest` の `assemblyIdentity` の版（exe に埋め込まれる。`VERSION` とは連動しない固定値）、`frontend/package.json` の `version`（`private` で、フロントのコードや生成物から参照しない。配布物の版とは連動しない）は `0.0.0` に揃えてあり、`VERSION` の既定値を変えるときは `Taskfile.yml`・`main.go`（`DevVersion`）・`config.yml`・manifest・`frontend/package.json` も一緒に変える。`0.0.0` は dev・ローカルビルド専用の版で、更新確認をしない（通信せず、「新しい版あり」にもしない）。nightly も正式版でないので、ousiass-license の更新 API を呼ばない（NF-D03）。正式版（`VERSION=X.Y.Z`。CI の `0.99.x` を含む）だけが、ousiass-license に更新を確認する |
 | WebView2 | 無い PC ではインストーラーに同梱したブートストラッパー（Microsoft 配布。ビルド時に `wails3 generate webview2bootstrapper` で取得）で入れる |
 | 対応 | Windows 10 以降の x64、と ARM64 の Windows 11（build 22000 以降）。ARM64 には専用のビルドを作らず、**x64 版の exe とインストーラーを x64 エミュレーションで動かす**（#13。下の「ARM64 の扱い」）。それ以外（ARM64 の Windows 10・32 bit 版など）はインストーラーが中止する（サイレントはエラーコード 64） |
 
@@ -178,7 +244,7 @@ Nefos Inbox 本体は AGPL-3.0（`LICENSE`）。同梱する依存のライセ�
 - MPL-2.0 の依存（現在は `github.com/hashicorp/golang-lru/v2` と、MPL-2.0 OR Apache-2.0 の `dompurify`）は、冒頭の節に版・リポジトリ・その版のソース一式の入手先（Go は `proxy.golang.org` の zip、npm は `registry.npmjs.org` の tgz）を載せる。Nefos Inbox は MPL の依存のソースを改変しない
 - ライセンスの種別を判定できない依存（`classify` の規則に無い全文）が増えるとスクリプトは失敗する。全文を確認して `.github/scripts/gen-notice.ts` に規則を足す
 - 更新: `go.mod`・`frontend/package.json`・`bun.lock` を変えたら作り直してコミットする。CI の `lint` ジョブが `--check` で、`NOTICE` が古いまま通ることを防ぐ（生成は入力だけで決まる）。`NOTICE` は生成物のため `.linterly.yml` の `ignore` に入れている
-- 配布: インストーラーが `NOTICE.txt` としてインストール先に置く（アンインストールで消す）。`release.yml` が同じ `NOTICE` を Release の成果物としても添付し、`SHA256SUMS.txt` に載せる
+- 配布: インストーラーが `NOTICE.txt` としてインストール先に置く（アンインストールで消す）。`release.yml` が同じ `NOTICE` を nightly の Release の成果物としても添付し、`SHA256SUMS.txt` に載せる
 
 #### アンインストール時のデータの扱い
 
@@ -254,18 +320,21 @@ CI では確かめられない項目（実アプリが起動中の上書き拒�
 - [How to enable desktop toast notifications through an AppUserModelID](https://learn.microsoft.com/en-us/windows/win32/shell/enable-desktop-toast-with-appusermodelid)（インストーラーでショートカットへ AUMID を付ける方法。Windows 8 時代の資料で、Wails が使うレジストリ方式の `IconUri` には触れていない）
 - [Elyra RFC 0030](https://elyracode.com/docs/framework/0030-windows-app-identity)（第三者。同じ判断の例）
 
-### 4.4 macOS の `.app`（試験版）
+### 4.4 macOS の `.app`
 
-検証用の試験版（NF-D06）。署名・公証はしない。`build/darwin/`（`Taskfile.yml`・`Info.plist`・`icons.icns`）は Wails v3.1.0 の `wails3 init`／`wails3 update build-assets` のテンプレートを、`build/windows`・`build/android` と同じ流儀（版は `VERSION=X.Y.Z` で渡し、既定値 `0.0.0` はルートの `Taskfile.yml` の `includes`（`darwin`）の `vars`〔`APP_VERSION`〕に 1 か所だけ書く）に直したもの。
+macOS（Apple シリコン = arm64）の配布物。リリースでは Developer ID Application で署名し、Apple の公証を通して staple した `.app` を zip にする（NF-D06・NF-D07）。`build/darwin/`（`Taskfile.yml`・`Info.plist`・`icons.icns`・`sign.sh`・`notarize.sh`）は Wails v3.1.0 の `wails3 init`／`wails3 update build-assets` のテンプレートを、`build/windows`・`build/android` と同じ流儀（版は `VERSION=X.Y.Z`〔nightly は `X.Y.Z-nightly.YYYYMMDD[.N]`〕で渡し、既定値 `0.0.0` はルートの `Taskfile.yml` の `includes`（`darwin`）の `vars`〔`APP_VERSION`・`NUM_VERSION`〕に 1 か所だけ書く）に直したもの。
 
 | 項目 | 内容 |
 |------|------|
-| ファイル名 | `nefos-inbox-vX.Y.Z-macos-arm64.zip`（Apple Silicon）と `nefos-inbox-vX.Y.Z-macos-amd64.zip`（Intel）。中身は `Nefos Inbox.app` 1 つ（`ditto -c -k --keepParent`。署名と属性を保つ） |
-| ビルド | macOS 上で `task package VERSION=X.Y.Z [ARCH=arm64／amd64]`（`darwin:package`）。`go build -tags production -trimpath`、cgo 有効（WebKit・Cocoa）、`-X main.version=X.Y.Z`、`MACOSX_DEPLOYMENT_TARGET=12.0`（`Info.plist` の `LSMinimumSystemVersion` と同じ）。Linux・Windows からのクロスビルドは行わない。`amd64` は arm64 のランナー（macos-latest）でのクロスビルド |
-| `.app` | `Contents/MacOS/nefos-inbox`・`Contents/Info.plist`・`Contents/Resources/icons.icns`。`CFBundleVersion`・`CFBundleShortVersionString` は `PlistBuddy` で `VERSION` に書き換える。バンドル ID は `jp.ousias.hitomado` |
-| 署名 | ad-hoc（`codesign --force --deep --sign -`）だけ。Developer ID の署名・公証はしない。ダウンロードした zip から出した `.app` は Gatekeeper の警告が出る（README に回避手順: 右クリック → 開く／`xattr -dr com.apple.quarantine`） |
-| 検査 | `.github/actions/build-macos` が、`plutil -lint`、`Info.plist` の版・バンドル ID、`lipo -archs`（`arm64`／`x86_64`）、`go version -m` の `main.version`、zip を展開し直した `.app` の `codesign --verify`（`Signature=adhoc`）を確認する。`arm64` は起動して 10 秒生きていることも確認する |
-| 更新 | アプリは新しい版のリンクを出すだけ（自動アップデートは Windows のみ）。データは `~/Library/Application Support/Nefos Inbox/`、資格情報はキーチェーン |
+| ファイル名 | nightly の成果物 `nefos-inbox-<タグ>-macos-arm64.zip`（`bin/` の `nefos-inbox-vX.Y.Z-macos-arm64.zip`）と、正式版の更新ファイル `nefos-inbox-<X.Y.Z>-darwin-arm64.zip`（R2 のキーは `nefos-inbox/<X.Y.Z>/darwin-arm64/…`）。どちらも中身は同じ作りで、`Nefos Inbox.app` 1 つ（`ditto -c -k --keepParent`。署名・公証のチケットと属性を保つ）。Intel（amd64）は nightly でも正式版でも作らない（PR の CI の `macos` ジョブだけ、クロスビルドの確認として amd64 も作る）。zip の形式（dmg にしない）は仮決め（NF-D07） |
+| ビルド | macOS 上で `task package VERSION=… [ARCH=arm64]`（`darwin:package`）。`go build -tags production -trimpath`、cgo 有効（WebKit・Cocoa）、`-X main.version=<VERSION そのまま>`、`MACOSX_DEPLOYMENT_TARGET=12.0`（`Info.plist` の `LSMinimumSystemVersion` と同じ）。Linux・Windows からのクロスビルドは行わない |
+| `.app` | `Contents/MacOS/nefos-inbox`・`Contents/Info.plist`・`Contents/Resources/icons.icns`。`CFBundleVersion`・`CFBundleShortVersionString` は `PlistBuddy` で数値の `X.Y.Z`（`NUM_VERSION`。nightly でも `X.Y.Z` だけ）に書き換える。バンドル ID は `jp.ousias.hitomado` |
+| 署名（リリース） | 環境変数 `MACOS_SIGN_IDENTITY`（`macos-keychain.sh setup` が、一時キーチェーンの Developer ID Application の証明書のハッシュを `GITHUB_ENV` に書く）があるとき、`sign.sh` が入れ子のコードを深いものから順に、最後に `.app` を `codesign --options runtime --timestamp`（hardened runtime）で署名する（`--deep` は使わない）。`MACOS_KEYCHAIN` があれば、そのキーチェーンだけから証明書を探す |
+| 公証・staple（リリース） | `notarize.sh` が `.app` を `ditto` で固めた一時の zip を `xcrun notarytool submit --wait --timeout 30m` で公証に出し（App Store Connect の API キー `APPLE_API_KEY_PATH`・`APPLE_API_KEY_ID`・`APPLE_API_ISSUER_ID`）、status が `Accepted` でなければ `notarytool log` を出して失敗する。通ったら `xcrun stapler staple` を `.app` に貼り（直後はチケットが取れないことがあるので 15 秒おきに 5 回まで）、`stapler validate`・`spctl --assess` で検証する。そのあとに `.app` を zip にする（staple 済みの .app が入る）。`MACOS_SIGN_IDENTITY` が無いときは何もしない |
+| 署名（ローカル・PR の CI） | `MACOS_SIGN_IDENTITY` が無いときは ad-hoc（`codesign --force --deep --sign -`）だけで、公証はしない（arm64 のバイナリは署名が無いと起動しないため）。ローカルのビルドや PR の CI の zip は、ダウンロードして開くと Gatekeeper の警告が出る |
+| 検査 | `.github/actions/build-macos` が、`plutil -lint`、`Info.plist` の版・バンドル ID、`lipo -archs`（`arm64`／`x86_64`）、実行ファイルに版が埋め込まれていること、zip を展開し直した `.app` の `codesign --verify --deep --strict` を確認する。署名と公証があるとき（`MACOS_SIGN_IDENTITY` あり）は、さらに `Authority=Developer ID Application`・hardened runtime（`runtime` フラグ）・`stapler validate`・`spctl --assess --type execute` を確認する（ad-hoc のときは `Signature=adhoc`）。`arm64` は起動して 10 秒生きていることも確認する |
+| 秘密の扱い | 証明書（.p12）・パスワード・API キー（.p8）は Environment `release` の Secret・Variable（§4.2.1）。`macos-keychain.sh setup` が、使い捨てのパスワードの**一時キーチェーン**（`$RUNNER_TEMP`）に証明書を入れ（共用のランナーでも検索リスト・既定のキーチェーンは変えない）、.p8 を一時ファイルに書く。`GITHUB_ENV` に出るのはキーチェーンのパス・証明書のハッシュ・.p8 のパスだけ。`macos-keychain.sh teardown` を `if: always()` で必ず呼び、キーチェーンと一時ファイルを消す。コマンドライン・ログ・artifact に秘密を出さない |
+| 更新 | 正式版は、アプリが ousiass-license から zip を取って（Ed25519 署名で検証。NF-S17）、展開 → `codesign --verify --deep --strict` → `.app` を差し替え → `open -n` で入れ替える（NF-D03）。nightly は更新の対象外（手で入れる）。データは `~/Library/Application Support/Nefos Inbox/`、資格情報はキーチェーン |
 | アイコン | `build/darwin/icons.icns`（PNG 圧縮の ICNS。16〜1024px、@2x を含む）と、作り直し用の `build/darwin/icons.iconset/`（同じ PNG。macOS では `iconutil -c icns` で作り直せる）は、ロゴ v5c の素材（#379）をそのままコミットしている。`build/appicon.png`（1024px。Wails の `wails3 generate icons` の入力）・`build/windows/icon.ico` も同じ素材で、`wails3 generate icons` で作り直すと素材（プリズム入りの 1024px と、小さいサイズごとに整えた絵）と変わるので、ロゴが変わるとき以外は作り直さない |
 
 ## 5. Lint
@@ -413,3 +482,5 @@ pre-push:
 | 1.26 | 2026-11-28 | §4.1 の `lint` に windows タグ側の Go lint（`Go lint (windows)`）を追記。`//go:build windows` のファイルも `golangci-lint` の対象にした | #466 |
 | 1.27 | 2026-11-28 | §5.2 の Biome の除外に、`frontend/src/assets/provider-logos`（ベンダー提供のロゴ素材）を追記。`biome.json` の `files.includes` に合わせた | #471 |
 | 1.28 | 2026-11-28 | §4.3 のアンインストール表の「通知用の登録」で、今の版が書く `NotificationCategories` のキーを `HKCU\Software\Nefos Inbox` に直し、旧名の `Hitomado` 側は「新旧どちらの名前でも消す」並びに移した。`project.nsi` の Uninstall に合わせた | #476 |
+| 1.29 | 2026-12-13 | リリース CI を ousiass-license 連携に合わせて書き直した（§4.2）。`main` への push は nightly（GitHub Releases の prerelease。Windows・Android・macOS arm64）だけ、正式版は `vX.Y.Z` のタグの push か Run workflow だけで、Windows・macOS arm64 の更新ファイルを署名 → R2 → ousiass-license に登録（staging → production）し、GitHub Release は作らない。§4.2.1 に Secrets・Variables・Environments の名前一覧と値が無いときの振る舞い（スキップせず失敗）、§4.2.2 に悠太さんの作業（鍵・R2・ousiass-license・Apple・Environment の Deployment branches を `main` と `v*` タグだけに制限する推奨）を追加。失敗した版は新しい版番号で出し直す。§4.4 を macOS の署名（Developer ID）・公証・staple に書き換え（試験版でなくなった。amd64 は配らない）。§4.3 の旧名 `hitomado-*-setup.exe` の添付を廃止、版番号に nightly と数値の版（`NUM_VERSION`）を追加。§4.1・§2・§3 を新しいスクリプト・workflow に合わせた | #558・#562 |
+| 1.30 | 2026-12-13 | `go.mod` の `go` 行を 1.26.12 に、`golang.org/x/net`・`go-jose` を修正済みの版に上げた（`vulncheck` が標準ライブラリ・x/net・go-jose の新しい脆弱性で落ちたため） | #558 |

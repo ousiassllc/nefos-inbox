@@ -4,14 +4,18 @@ includes:
   common: ../Taskfile.yml
 
 # macOS 版（.app を zip にしたもの）。macOS 上でだけ動かす（cgo と codesign・ditto・PlistBuddy を使う。Linux・Windows からのクロスビルドはしない）。
-# 版番号は、リリースではタグから v を除いた値を VERSION で渡す（例: wails3 package VERSION=0.1.1。既定は 0.0.0）。
-# 実行ファイルの -X main.version と .app の Info.plist（CFBundleVersion・CFBundleShortVersionString）が同じ値になる。
-# APP_VERSION（VERSION の既定値 0.0.0 を含む）はルートの Taskfile.yml の includes（darwin）の vars で 1 か所だけ定義して渡す。
-# ARCH は arm64（既定は実行中の Mac のもの）か amd64。Apple Silicon の Mac で ARCH=amd64 を渡すと Intel 向けにクロスビルドする。
-# 署名は ad-hoc（codesign -s -）だけで、Developer ID の署名も公証もしない（Gatekeeper の警告が出る。README.md）。
+# 版番号は、リリースではタグから v を除いた値を VERSION で渡す（例: wails3 package VERSION=0.1.1、nightly は VERSION=0.1.1-nightly.20261213。既定は 0.0.0）。
+# 実行ファイルの -X main.version は VERSION そのまま（APP_VERSION）、.app の Info.plist（CFBundleVersion・CFBundleShortVersionString）は数値の X.Y.Z（NUM_VERSION）になる。
+# APP_VERSION・NUM_VERSION はルートの Taskfile.yml の includes（darwin）の vars で 1 か所だけ定義して渡す。
+# ARCH は arm64（既定は実行中の Mac のもの）か amd64。Apple Silicon の Mac で ARCH=amd64 を渡すと Intel 向けにクロスビルドする（CI の確認用。配るのは arm64 だけ）。
+# 署名: 環境変数 MACOS_SIGN_IDENTITY（CI の release では macos-keychain.sh が一時キーチェーンから決める）があれば Developer ID Application で署名し
+# （--options runtime --timestamp。sign.sh）、公証して staple する（notarize.sh。APPLE_API_KEY_PATH・APPLE_API_KEY_ID・APPLE_API_ISSUER_ID が要る）。
+# 無ければ ad-hoc 署名（codesign -s -）だけで、公証はしない（ローカル開発用。Gatekeeper の警告が出る）。
+# 秘密（証明書・API キー）はこのファイルに書かず、環境変数とキーチェーンで渡す。
 vars:
   # .app の名前。実行ファイル（Contents/MacOS/nefos-inbox）は APP_NAME のまま、Finder に出る名前は表示名（Nefos Inbox）。
   BUNDLE_NAME: Nefos Inbox
+  APP: '{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app'
 
 tasks:
   build:
@@ -24,8 +28,8 @@ tasks:
           DEV:
             ref: .DEV
     preconditions:
-      - sh: '{{if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+$" .APP_VERSION}}true{{else}}false{{end}}'
-        msg: "VERSION must look like X.Y.Z (no leading v), got '{{.APP_VERSION}}'"
+      - sh: '{{if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-nightly\\.[0-9]{8}(\\.[0-9]+)?)?$" .APP_VERSION}}true{{else}}false{{end}}'
+        msg: "VERSION must look like X.Y.Z or X.Y.Z-nightly.YYYYMMDD[.N] (no leading v), got '{{.APP_VERSION}}'"
     cmds:
       - go build {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.APP_NAME}}"
     vars:
@@ -40,35 +44,37 @@ tasks:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
 
   package:
-    summary: Builds bin/Nefos Inbox.app (ad-hoc signed) and bin/nefos-inbox-vX.Y.Z-macos-<arch>.zip
+    summary: Builds bin/Nefos Inbox.app (signed, and notarized when MACOS_SIGN_IDENTITY is set) and bin/nefos-inbox-vX.Y.Z-macos-<arch>.zip
     cmds:
       - task: build
         vars:
           ARCH: '{{.ARCH}}'
           DEV: '{{.DEV}}'
       - task: create:app:bundle
+      - build/darwin/notarize.sh "{{.APP}}"
       - task: zip
         vars:
           ARCH: '{{.ARCH}}'
 
   create:app:bundle:
-    summary: Creates the ad-hoc signed bin/Nefos Inbox.app from bin/nefos-inbox
+    summary: Creates the signed bin/Nefos Inbox.app from bin/nefos-inbox (Developer ID when MACOS_SIGN_IDENTITY is set, ad-hoc otherwise)
     cmds:
       # 前のビルドの .app を再利用すると署名が壊れるので、毎回作り直す。
-      - test -n "{{.BIN_DIR}}" && rm -rf -- "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app"
-      - mkdir -p "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app/Contents/MacOS" "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app/Contents/Resources"
-      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app/Contents/Resources/icons.icns"
-      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app/Contents/MacOS/{{.APP_NAME}}"
-      - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app/Contents/Info.plist"
-      - /usr/libexec/PlistBuddy -c "Set :CFBundleVersion {{.APP_VERSION}}" -c "Set :CFBundleShortVersionString {{.APP_VERSION}}" "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app/Contents/Info.plist"
-      - xattr -cr "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app"
-      - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app"
-      - codesign --verify --deep --strict "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app"
+      - test -n "{{.BIN_DIR}}" && rm -rf -- "{{.APP}}"
+      - mkdir -p "{{.APP}}/Contents/MacOS" "{{.APP}}/Contents/Resources"
+      - cp build/darwin/icons.icns "{{.APP}}/Contents/Resources/icons.icns"
+      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.APP}}/Contents/MacOS/{{.APP_NAME}}"
+      - cp build/darwin/Info.plist "{{.APP}}/Contents/Info.plist"
+      - /usr/libexec/PlistBuddy -c "Set :CFBundleVersion {{.NUM_VERSION}}" -c "Set :CFBundleShortVersionString {{.NUM_VERSION}}" "{{.APP}}/Contents/Info.plist"
+      - xattr -cr "{{.APP}}"
+      - build/darwin/sign.sh "{{.APP}}" {{.APP_NAME}}
+      - codesign --verify --deep --strict "{{.APP}}"
 
   zip:
-    summary: Zips bin/Nefos Inbox.app into bin/nefos-inbox-vX.Y.Z-macos-<arch>.zip (ditto keeps the signature and symlinks)
+    summary: Zips bin/Nefos Inbox.app into bin/nefos-inbox-vX.Y.Z-macos-<arch>.zip (ditto keeps the signature, the notarization ticket and symlinks)
     cmds:
-      - ditto -c -k --keepParent "{{.BIN_DIR}}/{{.BUNDLE_NAME}}.app" "{{.BIN_DIR}}/{{.APP_NAME}}-v{{.APP_VERSION}}-macos-{{.TARGET_ARCH}}.zip"
+      # --keepParent で Nefos Inbox.app を最上位に残す。展開しても署名・チケットがそのまま残る（公証した .app は stapled のまま固める）
+      - ditto -c -k --keepParent "{{.APP}}" "{{.BIN_DIR}}/{{.APP_NAME}}-v{{.APP_VERSION}}-macos-{{.TARGET_ARCH}}.zip"
     vars:
       TARGET_ARCH: '{{.ARCH | default ARCH}}'
 

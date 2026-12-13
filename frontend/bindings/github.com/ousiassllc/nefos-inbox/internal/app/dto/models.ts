@@ -179,7 +179,7 @@ export interface AppInfo {
     "updateCheckEnabled": boolean;
 
     /**
-     * AutoUpdateSupported はこのビルドが新しい版のダウンロードと入れ替えを行えるか（Windows 版。NF-D03）。
+     * AutoUpdateSupported はこのビルドが新しい版のダウンロードと入れ替えを行えるか（正式版の Windows・macOS 版で、更新用の公開鍵がある。NF-D03）。
      */
     "autoUpdateSupported": boolean;
 
@@ -486,6 +486,68 @@ export interface Label {
     "name": string;
     "colorBg"?: string;
     "colorFg"?: string;
+}
+
+/**
+ * LicenseStatus はライセンスの状態（キーそのものは持たない。MaskedKey だけ）。画面（設定の「ライセンス」・上部の帯）が使う。
+ */
+export interface LicenseStatus {
+    /**
+     * Usable はライセンス基盤を使えるか。false（Android・本番のリース用の鍵が無いビルド・環境の指定の誤り）なら Reason は常に unavailable。
+     */
+    "usable": boolean;
+
+    /**
+     * Env は接続先の環境（production／staging）。
+     */
+    "env": string;
+    "appVersion": string;
+
+    /**
+     * Reason は ok／not_activated／inactive／offline_expired／clock_rollback／invalid_lease／unavailable。
+     */
+    "reason": string;
+    "valid": boolean;
+
+    /**
+     * InactiveReason は Reason が inactive のときの理由（canceled・unpaid・incomplete・paused・revoked・unassigned・expired）。
+     */
+    "inactiveReason"?: string;
+    "plan"?: string;
+    "prioritySupport": boolean;
+    "maxDevices"?: number;
+
+    /**
+     * Offline はサーバーに聞けず、保存してあるリースで判定したとき。
+     */
+    "offline": boolean;
+
+    /**
+     * LeaseExpiresAt はリースの期限（RFC 3339。オフラインで使える期限）。
+     */
+    "leaseExpiresAt"?: string;
+
+    /**
+     * Warning は payment_past_due（お支払いを確認できていない）か空。
+     */
+    "warning"?: string;
+    "maskedKey"?: string;
+
+    /**
+     * Seat は組織の席のとき true（OrganizationName は組織名）。
+     */
+    "seat": boolean;
+    "organizationName"?: string;
+
+    /**
+     * Checking は起動時の確認が終わっていない間 true（画面が「未確認」を警告にしないため）。
+     */
+    "checking": boolean;
+
+    /**
+     * UpdateOff は更新の確認を使えない理由（空なら使える。not_release＝開発ビルド・nightly／no_keys＝更新用の公開鍵が無いビルド／unavailable＝基盤を使えない）。
+     */
+    "updateOff"?: string;
 }
 
 /**
@@ -842,12 +904,22 @@ export interface ThreadSummary {
 }
 
 /**
- * UpdateInfo は新バージョン確認の結果。
+ * UpdateInfo は新バージョン確認の結果（L-04）。
  */
 export interface UpdateInfo {
     "available": boolean;
     "version"?: string;
-    "url"?: string;
+    "currentVersion"?: string;
+
+    /**
+     * Notes はリリースノート（Markdown のテキスト）。
+     */
+    "notes"?: string;
+
+    /**
+     * Size は更新ファイルの大きさ（バイト）。
+     */
+    "size"?: number;
 }
 
 /**

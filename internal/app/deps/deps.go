@@ -12,6 +12,7 @@ import (
 	"github.com/ousiassllc/nefos-inbox/internal/events"
 	"github.com/ousiassllc/nefos-inbox/internal/exportfile"
 	"github.com/ousiassllc/nefos-inbox/internal/gmail"
+	"github.com/ousiassllc/nefos-inbox/internal/licensing"
 	"github.com/ousiassllc/nefos-inbox/internal/localai"
 	"github.com/ousiassllc/nefos-inbox/internal/notify"
 	"github.com/ousiassllc/nefos-inbox/internal/oauth"
@@ -63,8 +64,10 @@ type Deps struct {
 	Background notify.Background
 	// OpenRequests は通知のタップで開くスレッドの受け渡し口（Android）。nil は常に「なし」。
 	OpenRequests *notify.OpenRequests
-	Update       update.Checker
-	// Updates は Windows 版の更新ファイルの用意・入れ替え（NF-D03）。nil は入れ替えを行わない OS（Android・開発用の Linux）。
+	// Licensing は ousiass-license（ライセンスの有効化・定期確認・更新の確認とダウンロード・結果の報告）。基盤を使えないとき
+	// （Android・本番の鍵が無いビルド・E2E）は licensing.NewDisabled（nil にしない）。
+	Licensing licensing.Client
+	// Updates は更新ファイルの用意・入れ替え（NF-D03）。nil は更新を行わないビルド（Android・開発用の Linux・正式版でない版・更新用の公開鍵が無いビルド）。
 	Updates *update.Manager
 	// Busy は送信・下書きの保存の進行中を数える（入れ替えを安全なときだけ行うため。nil 可）。
 	Busy     *Busy
@@ -96,9 +99,11 @@ type Deps struct {
 	// QuitAck は AppService.AckBeforeQuit から呼ばれる（フロントの未保存下書き保存の完了通知。nil 可）。
 	QuitAck func()
 
-	// UpdateTicker は UpdateLoop の定期確認の間隔を供給する（返す stop は終了時に呼ぶ）。
-	// nil なら 24 時間ごと（NF-D03）。テストが差し替える。
+	// UpdateTicker は更新の定期確認（updatecore.Loop）の間隔を供給する（返す stop は終了時に呼ぶ）。
+	// nil なら 6 時間ごと（NF-D03。ousiass-license D-22）。テストが差し替える。
 	UpdateTicker func() (tick <-chan time.Time, stop func())
+	// LicenseTicker はライセンスの定期確認（licensecore.Service）の間隔を供給する。nil なら 24 時間ごと（仮決め D-13）。テストが差し替える。
+	LicenseTicker func() (tick <-chan time.Time, stop func())
 
 	// Threads は NewServices が作成する共有のスレッド本文 LRU（Deps に渡す値は不要）。
 	Threads *threadcache.Cache

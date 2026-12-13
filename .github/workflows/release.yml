@@ -1,17 +1,34 @@
 name: Release
 
-# main に入るたびに、最新の v* タグから patch を 1 つ上げたタグと GitHub Release を作る。
-# タグは publish ジョブが `gh release create --target` で作る（GITHUB_TOKEN で作ったタグは
-# 別のワークフローを起動しないので、タグ push では動かさない）。
+# 入口は 3 つ。どれも plan ジョブが種別（正式版・nightly・何もしない）を決める（ロジックは .github/scripts/release-plan.sh）。
+#  - main への push   : nightly。CI が通ったコミットだけ、prerelease の GitHub Release（タグ vX.Y.Z-nightly.YYYYMMDD[.N]）を作る。
+#                       ousiass-license には登録せず、自動更新では配らない（この版を入れた人は、正式版が出ても自動では更新されない）
+#  - タグ v* の push  : 正式版（^v[0-9]+\.[0-9]+\.[0-9]+$）のタグを手で push したとき。それ以外の形のタグの push は何もしない
+#  - workflow_dispatch: Run workflow。tag に既存の正式版タグを入れる（Use workflow from でそのタグも選ぶ）。
+#                       空なら、選んだ ref の先頭のコミットに CI が次の正式版のタグを付ける。正式版のコミットは main の履歴にあるものだけ
+#
+# nightly: plan → ci → Windows・Android のビルド → GitHub Release（prerelease）→ macOS（arm64）を Release に足す
+#          （macOS が止まっても Windows・Android の nightly は出る。署名・公証の Secret・Variable が足りなければ macOS が失敗する）
+# 正式版 : plan → ci・preflight（Secret・Variable の名前と公開鍵の確認）→ Windows・macOS（arm64）のビルド →（タグ）→
+#          update-release（release-update.yml: staging → production の順に、署名 → R2 → ousiass-license に登録）。
+#          GitHub Release は作らない（ousiass-license だけで配る）。失敗した版は、新しい版番号で出し直す
 on:
   push:
     branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 既存の正式版タグ（vX.Y.Z。Use workflow from でそのタグを選ぶ）。空なら、選んだ ref の先頭のコミットに次の正式版のタグを付けて出す
+        type: string
+        required: false
+        default: ''
 
-# 同時に 2 つマージされても版番号がぶつからないよう、実行を 1 本ずつに直列化する。
-# cancel-in-progress は false（公開途中のものを止めない）。待機中の run は最新の 1 本だけが残り、
-# 間に挟まったコミットは単独のリリースにならず、次のリリースに含まれる。
+# nightly は、同時に 2 つマージされても版番号がぶつからないよう、実行を 1 本ずつに直列化する（公開途中のものは止めない）。
+# 待機中の run は最新の 1 本だけが残り、間に挟まったコミットは次の nightly に含まれる。
+# 正式版は run ごとに別のグループにして、nightly の待機に置き換えられないようにする。
 concurrency:
-  group: release
+  group: release-${{ (github.event_name == 'push' && github.ref_type == 'branch') && 'nightly' || github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -24,73 +41,145 @@ env:
   ANDROID_BUILD_TOOLS_VERSION: 36.0.0
 
 jobs:
-  # 今回のコミットで公開するタグを決める（ロジックは .github/scripts/next-version.sh）。
-  version:
+  # 種別・タグ・版・ビルドするコミットを決める。タグの形と、手動の入力の検査もここ
+  plan:
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.next.outputs.tag }}
+      kind: ${{ steps.plan.outputs.kind }}
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+      create_tag: ${{ steps.plan.outputs.create_tag }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          persist-credentials: false
-      - name: Next release tag
-        id: next
-        run: |
-          tag="$(bash .github/scripts/next-version.sh "$GITHUB_SHA")"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid release tag: '$tag'" >&2; exit 1; }
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      # 次の版は既存のタグから決め、正式版のコミットは origin/main の履歴にあるかを確かめるため、タグと main を取り直す
+      - name: Fetch tags and main
+        run: git fetch --force --tags origin "+refs/heads/main:refs/remotes/origin/main"
+      - name: Decide what to release
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          SHA: ${{ github.sha }}
+        # kind=none は何も出さない（正式版の形でないタグの push、または既に新しい nightly のあるコミット）
+        run: bash .github/scripts/release-plan.sh | tee -a "$GITHUB_OUTPUT"
 
-  # このコミットでも CI（lint・test・Windows ビルド）を必ず通す。Android・macOS のビルドは PR 用のジョブで、
-  # この呼び出し（push）では動かない。リリース用の成果物は下の android・macos ジョブが作る。
+  # ビルドするコミットでも CI（lint・test・Windows のインストーラーの検証）を必ず通す。Android・macOS は PR 用のジョブで、ここでは動かない。
   ci:
+    needs: plan
+    if: ${{ needs.plan.outputs.kind != 'none' }}
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
-  # 成果物（Windows・Android・macOS）はすべて publish がまとめて公開する。どれか 1 つでも失敗したら Release は作らない
-  # （成果物の欠けた Release を出さない。直したら同じコミットの run を再実行する）。
-  build:
-    needs: [version, ci]
-    runs-on: windows-latest
+  # 正式版だけ。Secret・Variable の名前が環境ごとにそろっているかを、何も作る前に確かめる。足りない名前を全部出して失敗する（値は出さない）。
+  # fail-fast を切るのは、3 つの環境の足りない名前を 1 回で全部見せるため
+  preflight:
+    needs: plan
+    if: ${{ needs.plan.outputs.kind == 'release' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [staging, production, release]
+    environment: ${{ matrix.environment }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      # 値は check-release-names.sh が名前の有無と形にしか使わない。環境にある名前だけが入る（無い名前は空）。
+      - name: Check Secret and Variable names
+        env:
+          MATRIX_ENV: ${{ matrix.environment }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KID: ${{ secrets.UPDATE_SIGNING_KID }}
+          R2_CI_ACCESS_KEY_ID: ${{ secrets.R2_CI_ACCESS_KEY_ID }}
+          R2_CI_SECRET_ACCESS_KEY: ${{ secrets.R2_CI_SECRET_ACCESS_KEY }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          ADMIN_API_TOKEN: ${{ secrets.ADMIN_API_TOKEN }}
+          LICENSE_BASE_URL: ${{ vars.LICENSE_BASE_URL }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ vars.APPLE_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: bash .github/scripts/check-release-names.sh "$MATRIX_ENV"
+      # アプリが検証できない版を登録しないため、署名の公開鍵と kid がアプリに埋め込む表（internal/licensing/updatekeys.go）にあるかを確かめる
+      - name: Check the update public key is in the app's table
+        if: ${{ matrix.environment != 'release' }}
+        env:
+          MATRIX_ENV: ${{ matrix.environment }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KID: ${{ secrets.UPDATE_SIGNING_KID }}
+        run: bash .github/scripts/check-update-pubkey.sh "$MATRIX_ENV"
+
+  # Windows のインストーラー。nightly は Release の添付（NOTICE も）、正式版は更新ファイル（署名なし。Windows のコード署名はフォローアップ）として artifact で渡す。
+  # ci・preflight は nightly では preflight が skipped、失敗・取り消しのときだけ作らない
+  build-windows:
+    needs: [plan, ci, preflight]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.kind != 'none'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: windows-latest
+    env:
+      KIND: ${{ needs.plan.outputs.kind }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - name: Build the installer (version is injected from the tag)
         uses: ./.github/actions/build-installer
         with:
-          version: ${{ needs.version.outputs.tag }}
+          version: ${{ env.TAG }}
+      # 正式版の更新ファイルの名前は版に v を付けない（R2 のキーと同じ）。nightly の添付はタグ（v 付き）のまま
       - name: Collect the installer
-        shell: pwsh
-        env:
-          TAG: ${{ needs.version.outputs.tag }}
-        run: Move-Item "bin\nefos-inbox-$env:TAG-windows-amd64-setup.exe" .
+        shell: bash
+        run: |
+          mkdir out
+          installer="bin/nefos-inbox-${TAG}-windows-amd64-setup.exe"
+          if [ "$KIND" = release ]; then
+            cp "$installer" "out/nefos-inbox-${TAG#v}-windows-amd64-setup.exe"
+          else
+            cp "$installer" out/
+            # NOTICE（リポジトリ直下。インストーラーに同梱したものと同じファイル）も同じコミットから添付する
+            cp NOTICE out/
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: release-windows
-          # NOTICE（リポジトリ直下。インストーラーに同梱したものと同じファイル）も同じコミットから添付する。
-          path: |
-            nefos-inbox-*-windows-amd64-setup.exe
-            NOTICE
+          name: ${{ env.KIND == 'release' && 'update-windows' || 'release-windows' }}
+          path: out/*
+          retention-days: 7
           if-no-files-found: error
 
-  # Android の APK（arm64）。署名は Secrets の固定鍵（版が変わっても署名が同じなので、上書きインストールで更新できる。README.md）。
+  # nightly だけ。Android の APK（arm64）。署名は Secrets の固定鍵（版が変わっても署名が同じなので、上書きインストールで更新できる。README.md）。
   # 固定鍵が登録されていなければ、使い捨ての鍵で公開せずここで失敗させる（require-fixed-key）。
-  # Secrets の名前と登録の手順は docs/environment/android.md §4.1。
+  # Secrets の名前と登録の手順は docs/environment/android.md §4.1。Android は ousiass-license の対象外（正式版では作らない）
   android:
-    needs: [version, ci]
+    needs: [plan, ci]
+    if: ${{ !cancelled() && needs.plan.outputs.kind == 'nightly' && needs.ci.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup-android
       - name: Build the APK (version is injected from the tag)
         uses: ./.github/actions/build-android-apk
         with:
-          version: ${{ needs.version.outputs.tag }}
-          output: out/nefos-inbox-${{ needs.version.outputs.tag }}-android-arm64.apk
+          version: ${{ needs.plan.outputs.tag }}
+          output: out/nefos-inbox-${{ needs.plan.outputs.tag }}-android-arm64.apk
           keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -100,33 +189,16 @@ jobs:
         with:
           name: release-android
           path: out/nefos-inbox-*-android-arm64.apk
+          retention-days: 7
           if-no-files-found: error
 
-  # macOS の .app を zip にしたもの。署名は ad-hoc だけで公証はしない（Gatekeeper の警告が出る。README.md）。
-  macos:
-    needs: [version, ci]
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [arm64, amd64]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Build the app (version is injected from the tag)
-        uses: ./.github/actions/build-macos
-        with:
-          version: ${{ needs.version.outputs.tag }}
-          arch: ${{ matrix.arch }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-macos-${{ matrix.arch }}
-          path: bin/nefos-inbox-${{ needs.version.outputs.tag }}-macos-${{ matrix.arch }}.zip
-          if-no-files-found: error
-
-  publish:
-    needs: [version, build, android, macos]
+  # nightly だけ。Windows と Android がそろったら prerelease の GitHub Release を作る。macOS は別のジョブが後から足す
+  # （Mac が止まっていても、nightly の Windows・Android は出る）。Release のタグは --target のコミットに作られる。
+  nightly-release:
+    needs: [plan, build-windows, android]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.kind == 'nightly'
+      && needs.build-windows.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -135,53 +207,93 @@ jobs:
         with:
           pattern: release-*
           merge-multiple: true
-      # v0.1.46 までのアプリの自動アップデートは、Release の添付から hitomado-vX.Y.Z-windows-amd64-setup.exe（この名前だけ）と、
-      # SHA256SUMS.txt のその名前の行を探す（internal/update/stage.go の installerRe。#402）。名前を変えただけで、
-      # 旧い版が新しい版を取れなくなるので、同じ中身を旧名でも添付する（ハッシュも同じ）。旧い版が使われなくなったら外す。
-      - name: Legacy installer name (for v0.1.46 and earlier)
-        env:
-          TAG: ${{ needs.version.outputs.tag }}
-        run: |
-          cp "nefos-inbox-${TAG}-windows-amd64-setup.exe" "hitomado-${TAG}-windows-amd64-setup.exe"
       - name: Checksums
         run: |
-          # 全成果物（と NOTICE）の SHA-256。アプリ内の更新確認は、この中の Windows インストーラーの行だけを使う。
+          # 成果物（と NOTICE）の SHA-256。macOS の zip の行は、macOS のジョブが後から足す。
           # glob が 1 つも一致しない成果物があれば sha256sum が失敗する（成果物の欠けた Release を出さない）。
-          sha256sum \
-            nefos-inbox-*-windows-amd64-setup.exe \
-            hitomado-*-windows-amd64-setup.exe \
-            nefos-inbox-*-android-arm64.apk \
-            nefos-inbox-*-macos-arm64.zip \
-            nefos-inbox-*-macos-amd64.zip \
-            NOTICE > SHA256SUMS.txt
+          sha256sum nefos-inbox-*-windows-amd64-setup.exe nefos-inbox-*-android-arm64.apk NOTICE > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - name: Publish release
+      - name: Publish the prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.version.outputs.tag }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
           REPO: ${{ github.repository }}
         run: |
-          files=(
-            nefos-inbox-*-windows-amd64-setup.exe
-            hitomado-*-windows-amd64-setup.exe
-            nefos-inbox-*-android-arm64.apk
-            nefos-inbox-*-macos-arm64.zip
-            nefos-inbox-*-macos-amd64.zip
-            NOTICE
-            SHA256SUMS.txt
-          )
-          # タグは --target のコミット（このワークフローを起動した main のコミット）に作られる。
-          # 新規作成時は成果物を同じコマンドで渡す（gh が下書き作成 → 添付 → 公開の順に処理するため、
-          # 成果物のない Release が releases/latest に出ない）。
-          # 既存の Release に添付するのは、タグが同じコミットを指すときだけ（失敗した run の再実行用。
-          # 版が別コミットに使われていたら、他コミットの成果物を上書きしない）。
+          files=(nefos-inbox-*-windows-amd64-setup.exe nefos-inbox-*-android-arm64.apk NOTICE SHA256SUMS.txt)
+          cat > notes.md <<'NOTES'
+          ## nightly（開発版）
+
+          - main の CI が通るたびに出る開発版です。ousiass-license に登録せず、自動更新では配りません。この版を入れた人は、正式版が出ても自動では更新されません。
+          - Windows のインストーラーはコード署名をしていません（Windows の SmartScreen の警告が出ます）。Android の APK は固定鍵で署名しています。
+          - Mac（Apple シリコン）の zip は、Windows のあとに別のジョブで足します（Developer ID で署名し、Apple の公証を通した .app です。追加されないときは、Mac のビルド・署名・公証が失敗しています）。
+          - `SHA256SUMS.txt` で、ダウンロードしたファイルのチェックサムを確認できます。
+          NOTES
+          # 既存の Release に添付するのは、タグが同じコミットを指すときだけ（失敗した run の再実行用）。
+          # 新規作成時は成果物を同じコマンドで渡す（成果物のない Release が出ない）。正式版は GitHub に置かないので --latest=false
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             tag_sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
-            if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            if [ "$tag_sha" != "$SHA" ]; then
               echo "::error::$TAG は別のコミット ($tag_sha) の Release です。上書きしません" >&2
               exit 1
             fi
             gh release upload "$TAG" --repo "$REPO" --clobber "${files[@]}"
           else
-            gh release create "$TAG" --repo "$REPO" --target "$GITHUB_SHA" --title "$TAG" --generate-notes "${files[@]}"
+            gh release create "$TAG" --repo "$REPO" --target "$SHA" --title "$TAG" --prerelease --latest=false \
+              --generate-notes --notes-file notes.md "${files[@]}"
           fi
+
+  # macOS（arm64）。署名・公証・staple した .app の zip を作る（release-macos.yml。nightly は Release に足し、正式版は artifact で渡す）。
+  # Windows と別のジョブにしたのは、Mac の署名・公証が失敗しても nightly の Windows・Android の Release を止めないため（nightly-release は Mac を待たない）
+  build-macos:
+    needs: [plan, ci, preflight, nightly-release]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.kind != 'none'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.plan.outputs.kind == 'release' || needs.nightly-release.result == 'success') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-macos.yml
+    with:
+      kind: ${{ needs.plan.outputs.kind }}
+      tag: ${{ needs.plan.outputs.tag }}
+      sha: ${{ needs.plan.outputs.sha }}
+
+  # 正式版で、Run workflow のタグが空のときだけ。ビルドが成功したあと、update（R2・登録）の前に、plan が決めたコミットにタグを付ける。
+  # GITHUB_TOKEN で付けたタグの push では、このファイルの push トリガーは起動しない（二重に出ない）
+  create-tag:
+    needs: [plan, build-windows, build-macos]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.kind == 'release' && needs.plan.outputs.create_tag == 'true'
+      && needs.build-windows.result == 'success' && needs.build-macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      SHA: ${{ needs.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - name: Tag and push
+        run: |
+          git tag "$TAG" "$SHA"
+          # 同名のタグが既にあれば push が拒否される（上書きしない）
+          git push origin "refs/tags/$TAG"
+
+  # 正式版だけ。更新ファイルの署名・R2・ousiass-license への登録を staging → production の順に行う（release-update.yml）
+  update-release:
+    needs: [plan, build-windows, build-macos, create-tag]
+    # create-tag は、タグを手で付けたとき（push・既存のタグの指定）は skipped
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.kind == 'release'
+      && needs.build-windows.result == 'success' && needs.build-macos.result == 'success'
+      && (needs.create-tag.result == 'success' || needs.create-tag.result == 'skipped') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-update.yml
+    with:
+      tag: ${{ needs.plan.outputs.tag }}
+      version: ${{ needs.plan.outputs.version }}
+      sha: ${{ needs.plan.outputs.sha }}

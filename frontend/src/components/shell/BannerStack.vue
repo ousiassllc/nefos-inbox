@@ -39,7 +39,8 @@ const banners = computed(() =>
     <div v-for="b in banners" :key="b.key" class="banner" :class="`banner-${b.kind}`" role="status">
       <WarningTriangle class="icon icon-sm banner-icon" aria-hidden="true" />
       <span class="msg">{{ b.message }}</span>
-      <BaseButton size="sm" v-if="b.action" @click="b.action.run()">{{ b.action.label }}</BaseButton>
+      <BaseButton size="sm" v-if="b.action" :loading="b.action.loading" @click="b.action.run()">{{ b.action.label }}</BaseButton>
+      <BaseButton size="sm" v-if="b.secondary" @click="b.secondary.run()">{{ b.secondary.label }}</BaseButton>
     </div>
   </div>
 </template>
