@@ -8,7 +8,7 @@
 
 | 項目 | 採用 |
 |------|------|
-| バックエンド | Go 1.26 系（開発機の確認値: go1.26.11）。`go.mod` の `go` 行で下限を固定（標準ライブラリの脆弱性修正を含むパッチ版。CI・リリースの `setup-go` もこの版を入れる。上げるときは `govulncheck`（§4.1 の `vulncheck`）の結果に合わせる） |
+| バックエンド | Go 1.26 系（開発機の確認値: go1.26.12）。`go.mod` の `go` 行で下限を固定（標準ライブラリの脆弱性修正を含むパッチ版。CI・リリースの `setup-go` もこの版を入れる。上げるときは `govulncheck`（§4.1 の `vulncheck`）の結果に合わせる） |
 | デスクトップ基盤 | Wails v3（バージョンは `go.mod` で固定） |
 | フロントエンド | Vue 3＋TypeScript＋Vite＋Pinia |
 | **パッケージマネージャ** | **bun 固定**（開発機の確認値: 1.3.14）。`npm`／`yarn`／`pnpm`／`npx` は使わない。ロックファイルは `bun.lock` のみコミットする |
@@ -483,3 +483,4 @@ pre-push:
 | 1.27 | 2026-11-28 | §5.2 の Biome の除外に、`frontend/src/assets/provider-logos`（ベンダー提供のロゴ素材）を追記。`biome.json` の `files.includes` に合わせた | #471 |
 | 1.28 | 2026-11-28 | §4.3 のアンインストール表の「通知用の登録」で、今の版が書く `NotificationCategories` のキーを `HKCU\Software\Nefos Inbox` に直し、旧名の `Hitomado` 側は「新旧どちらの名前でも消す」並びに移した。`project.nsi` の Uninstall に合わせた | #476 |
 | 1.29 | 2026-12-13 | リリース CI を ousiass-license 連携に合わせて書き直した（§4.2）。`main` への push は nightly（GitHub Releases の prerelease。Windows・Android・macOS arm64）だけ、正式版は `vX.Y.Z` のタグの push か Run workflow だけで、Windows・macOS arm64 の更新ファイルを署名 → R2 → ousiass-license に登録（staging → production）し、GitHub Release は作らない。§4.2.1 に Secrets・Variables・Environments の名前一覧と値が無いときの振る舞い（スキップせず失敗）、§4.2.2 に悠太さんの作業（鍵・R2・ousiass-license・Apple・Environment の Deployment branches を `main` と `v*` タグだけに制限する推奨）を追加。失敗した版は新しい版番号で出し直す。§4.4 を macOS の署名（Developer ID）・公証・staple に書き換え（試験版でなくなった。amd64 は配らない）。§4.3 の旧名 `hitomado-*-setup.exe` の添付を廃止、版番号に nightly と数値の版（`NUM_VERSION`）を追加。§4.1・§2・§3 を新しいスクリプト・workflow に合わせた | #558・#562 |
+| 1.30 | 2026-12-13 | `go.mod` の `go` 行を 1.26.12 に、`golang.org/x/net`・`go-jose` を修正済みの版に上げた（`vulncheck` が標準ライブラリ・x/net・go-jose の新しい脆弱性で落ちたため） | #558 |

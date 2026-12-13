@@ -21,6 +21,8 @@ var (
 	ErrNotApplicable = errors.New("update: 入れ替えの対象ではない版です")
 	// ErrUnsupported はこの OS では更新ファイルの入れ替えを行わないことを表す。
 	ErrUnsupported = errors.New("update: この OS では自動で入れ替えられません")
+	// ErrRelaunch は入れ替えは済んだが、新しい版の起動を頼めなかったことを表す（macOS。次に開けば新しい版）。
+	ErrRelaunch = errors.New("update: 入れ替えは済みましたが、新しい版を起動できませんでした")
 	// errLaunch はインストーラーを起動できなかったことを表す。
 	errLaunch = errors.New("update: インストーラーを起動できません")
 )
@@ -192,6 +194,7 @@ func (m *Manager) Prepare(ctx context.Context, rel Release) (Staged, error) {
 	}
 	if m.staged != nil && m.staged.Path != staged.Path {
 		_ = os.Remove(m.staged.Path) // 古い版の用意済みファイル
+		m.restart = false            // 選ばれたのは古い版の入れ替え。新しい版は選び直してもらう
 	}
 	m.staged = &staged
 	st = m.stateLocked()
@@ -281,6 +284,11 @@ func (m *Manager) ApplyOnExit() (bool, error) {
 	}
 	m.recordAttempt(m.staged.Version)
 	if err := m.launch(m.staged.Path); err != nil {
+		if errors.Is(err, ErrRelaunch) {
+			// macOS: 入れ替えは済んでいる。記録は残し、次の起動（新しい版）で installed を報告する
+			m.log.Warn("更新の入れ替えは済みましたが、新しい版を起動できませんでした。次に開けば新しい版です")
+			return true, nil
+		}
 		m.ClearPending()
 		return false, fmt.Errorf("%w: %w", errLaunch, err)
 	}

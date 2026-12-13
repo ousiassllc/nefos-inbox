@@ -1,3 +1,5 @@
+//go:build !windows
+
 package update
 
 import (
@@ -5,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -65,10 +66,8 @@ func TestExtractZipKeepsContentAndExecutableBit(t *testing.T) {
 	if err != nil || string(b) != "bin" {
 		t.Fatalf("bin = %q %v", b, err)
 	}
-	if runtime.GOOS != "windows" {
-		if fi, _ := os.Stat(bin); fi.Mode().Perm()&0o100 == 0 {
-			t.Errorf("実行権限が落ちた: %v", fi.Mode())
-		}
+	if fi, _ := os.Stat(bin); fi.Mode().Perm()&0o100 == 0 {
+		t.Errorf("実行権限が落ちた: %v", fi.Mode())
 	}
 	if got, err := os.Readlink(filepath.Join(dest, "Nefos Inbox.app/Contents/Frameworks/lib")); err != nil || got != "libs/real" {
 		t.Errorf("symlink = %q %v", got, err)

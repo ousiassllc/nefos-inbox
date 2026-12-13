@@ -1,3 +1,5 @@
+//go:build !windows
+
 package update
 
 import (
@@ -119,7 +121,7 @@ func InstallMac(ctx context.Context, e MacEnv, zipFile string) error {
 	}
 	name, args := RelaunchCommand(e.PID, e.App)
 	if err := e.Start(name, args...); err != nil {
-		return fmt.Errorf("relaunch: %w", err)
+		return fmt.Errorf("%w: %w", ErrRelaunch, err)
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,7 +38,9 @@ func TestStagerStage(t *testing.T) {
 	assert.Equal(t, dir, dl.dir)
 	st, err := os.Stat(dir)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o700), st.Mode().Perm(), "保存先は利用者だけが読める")
+	if runtime.GOOS != "windows" { // Windows にはパーミッションのビットが無い
+		assert.Equal(t, os.FileMode(0o700), st.Mode().Perm(), "保存先は利用者だけが読める")
+	}
 }
 
 func TestStagerStagePassesVerifyFailureThrough(t *testing.T) {

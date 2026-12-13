@@ -2,6 +2,7 @@ package update_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -98,4 +99,35 @@ func TestManagerApplyOnExit(t *testing.T) {
 		_, ok := e.m.LoadPending()
 		assert.False(t, ok, "始められなかったなら記録を残さない")
 	})
+}
+
+// macOS: 入れ替えは済んだが新しい版を起動できなかったときは、入れ替えの記録を残す（次の起動で installed を報告する）。
+func TestManagerApplyOnExitKeepsPendingWhenOnlyRelaunchFailed(t *testing.T) {
+	e := newManagerEnv(t, "0.1.0")
+	_, err := e.m.Prepare(t.Context(), release("0.2.0"))
+	require.NoError(t, err)
+	require.NoError(t, e.m.RequestRestart())
+	e.launchEr = fmt.Errorf("%w: boom", update.ErrRelaunch)
+
+	started, err := e.m.ApplyOnExit()
+	require.NoError(t, err)
+	assert.True(t, started)
+	p, ok := e.m.LoadPending()
+	require.True(t, ok)
+	assert.Equal(t, update.Pending{From: "0.1.0", To: "0.2.0"}, p)
+}
+
+// 入れ替えを選んだあとに、別の新しい版が用意されたら、選びは引き継がない（新しい版は選び直してもらう）。
+func TestManagerNewerStagedVersionResetsRestartChoice(t *testing.T) {
+	e := newManagerEnv(t, "0.1.0")
+	_, err := e.m.Prepare(t.Context(), release("0.2.0"))
+	require.NoError(t, err)
+	require.NoError(t, e.m.RequestRestart())
+	_, err = e.m.Prepare(t.Context(), release("0.3.0"))
+	require.NoError(t, err)
+
+	started, err := e.m.ApplyOnExit()
+	require.NoError(t, err)
+	assert.False(t, started)
+	assert.Empty(t, e.launches)
 }
