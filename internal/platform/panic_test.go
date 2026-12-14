@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/ousiassllc/nefos-inbox/internal/events"
 )
@@ -53,17 +54,35 @@ func TestQuitterRecoversPanicInQuitAndAcceptsNextRequest(t *testing.T) {
 	assert.Equal(t, events.BeforeQuit, <-em.names)
 }
 
+// panicWin は呼ばれると panic(...) で直接 panic する keeperWindow。
+// nil 参照などのハードウェア例外は使わない（Windows ランタイムの AVX-512/AMX 環境で recover が落ちる: golang/go#81238）。
+type panicWin struct{}
+
+func (panicWin) Bounds() application.Rect     { panic("bounds exploded") }
+func (panicWin) IsMaximised() bool            { panic("maximised exploded") }
+func (panicWin) IsMinimised() bool            { panic("minimised exploded") }
+func (panicWin) Center()                      { panic("center exploded") }
+func (panicWin) Maximise() application.Window { panic("maximise exploded") }
+
 // WindowKeeper の goroutine（restore・タイマーの Flush）が panic しても、プロセスは落ちずログに残る。
-// ウィンドウ・アプリを持たない WindowKeeper で呼ぶと nil 参照で panic する。
+// ウィンドウ操作が panic(...) するキーパーで呼ぶ。
 func TestWindowKeeperGoroutinesRecoverPanic(t *testing.T) {
 	t.Parallel()
 	log, buf := recordingLogger()
-	k := &WindowKeeper{log: log, saved: stateOf(Rect{X: 1, Y: 2, W: 800, H: 600}, false)}
+	k := &WindowKeeper{
+		win:     panicWin{},
+		screens: func() []Rect { panic("screens exploded") },
+		log:     log,
+		saved:   stateOf(Rect{X: 1, Y: 2, W: 800, H: 600}, false),
+	}
 
 	k.restore()
 	assert.Contains(t, buf.String(), "window restore")
+	assert.Contains(t, buf.String(), "msg=panic")
+	assert.Contains(t, buf.String(), "screens exploded")
 	buf.Reset()
 	k.flushRecovered()
 	assert.Contains(t, buf.String(), "window state flush")
 	assert.Contains(t, buf.String(), "msg=panic")
+	assert.Contains(t, buf.String(), "minimised exploded")
 }
