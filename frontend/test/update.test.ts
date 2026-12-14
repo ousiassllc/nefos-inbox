@@ -35,6 +35,12 @@ const offer = {
   notes: '- 修正',
   size: 1048576,
 }
+// GetAIConfig の応答は他のテストファイルへ残る（モックの状態はファイルをまたいで共有される）ので、機能ごとの設定まで揃えた完全な設定にする。
+const f = (provider: string, model: string) => ({ provider, model })
+const baseAI = {
+  features: { draft: f('anthropic', 'm'), threadAi: f('', ''), inboxZero: f('', '') },
+  consentedProviders: null,
+}
 const banner = () => useUiStore().banners.find((b) => b.key === 'update')
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
@@ -42,7 +48,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   resetKit()
   Object.assign(responses, {
-    GetAIConfig: { features: {}, consentedProviders: null },
+    GetAIConfig: baseAI,
     GetAppInfo: baseInfo,
     GetUpdateOffer: offer,
     GetUpdateStatus: { stage: 'none' },
@@ -155,7 +161,7 @@ describe('updateStore（L-04 のお知らせ）', () => {
 
     setActivePinia(createPinia())
     resetKit()
-    Object.assign(responses, { GetAIConfig: {}, GetAppInfo: baseInfo, GetUpdateOffer: offer })
+    Object.assign(responses, { GetAIConfig: baseAI, GetAppInfo: baseInfo, GetUpdateOffer: offer })
     await useUpdateStore().start()
     expect(callsOf('GetUpdateStatus')).toHaveLength(0)
   })
