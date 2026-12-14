@@ -11,7 +11,11 @@ package licensing
 // 秘密鍵・本物の値をコメントやテストに書かない。
 
 // stagingUpdateKeys は staging（NEFOS_LICENSE_ENV=staging）の更新用の公開鍵。
-var stagingUpdateKeys = map[string]string{}
+var stagingUpdateKeys = map[string]string{
+	"upd-nefos-inbox-2026-1": "dVEvHH3l+1WHOE4ecNYoda7aJkv7lwQUPWBYHU04N0w=",
+}
 
 // productionUpdateKeys は本番の更新用の公開鍵。
-var productionUpdateKeys = map[string]string{}
+var productionUpdateKeys = map[string]string{
+	"upd-nefos-inbox-2026-1": "CI9YSZHq5ECrhmK7zEDwFawwsuR6e4i1r4QL5sSTubk=",
+}
