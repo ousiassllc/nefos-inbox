@@ -31,7 +31,8 @@ nefos-inbox/
 ├─ .github/actions/setup-android/    # JDK・Android SDK・NDK の用意（ci.yml の android ジョブと release.yml で共用。§4.1）
 ├─ .github/actions/build-android-apk/  # Android の release APK を作る共通手順（CI・リリースで共用。android.md §8）
 ├─ .github/actions/build-macos/      # macOS の .app と zip を作る共通手順（CI・リリースで共用。署名・公証はリリースだけ。§4.4）
-├─ .github/scripts/          # リリースのスクリプト一式とそのテスト（release-plan.sh・next-nightly-tag.sh・check-release-names.sh・check-update-pubkey.sh・sign-update-file.sh・r2-put.sh・register-release.sh・macos-keychain.sh と、curl-config.sh・fake-curl.sh。release-scripts_test.sh がまとめて流す。§4.2）、taskfile-version_test.sh（Taskfile の版の展開のテスト）、test-installer.ps1（インストーラーの検証）、gen-notice.ts（NOTICE の生成・検査。§4.3）、prepare-android-signing.sh（APK の署名鍵の選択）とそのテスト
+├─ .github/scripts/          # リリースのスクリプト一式とそのテスト（release-plan.sh・next-nightly-tag.sh・check-release-names.sh・check-update-pubkey.sh・sign-update-file.sh・r2-put.sh・register-release.sh と、curl-config.sh・fake-curl.sh。release-scripts_test.sh がまとめて流す。§4.2）、taskfile-version_test.sh（Taskfile の版の展開のテスト）、test-installer.ps1（インストーラーの検証）、gen-notice.ts（NOTICE の生成・検査。§4.3）、prepare-android-signing.sh（APK の署名鍵の選択）とそのテスト
+├─ .github/macos/            # macOS の署名用の一時キーチェーンのスクリプト（macos-keychain.sh）とそのテスト（macos-keychain_test.sh。release-scripts_test.sh が流す。Linterly のディレクトリの行数の上限のため scripts/ とは分ける。§4.4）
 ├─ .github/workflows/        # ci.yml, release.yml（nightly・正式版の入口）, release-macos.yml・release-update.yml（release.yml から呼ぶ。§4.2）, android-e2e.yml（手動実行のみの Android E2E）
 ├─ build/windows/nsis/       # project.nsi（NSIS インストーラー定義）
 ├─ build/darwin/             # macOS 版（.app）の Info.plist・アイコン・Taskfile・署名（sign.sh）・公証（notarize.sh）（§4.4）

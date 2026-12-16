@@ -63,7 +63,7 @@ jobs:
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-        run: bash .github/scripts/macos-keychain.sh setup
+        run: bash .github/macos/macos-keychain.sh setup
       # .app を作って Developer ID で署名し、公証して staple し、zip にして検査する（build/darwin/Taskfile.yml の package）。
       # MACOS_KEYCHAIN・MACOS_SIGN_IDENTITY・APPLE_API_KEY_PATH は上のステップが GITHUB_ENV に書いたもの
       - name: Build, sign and notarize the app (version is injected from the tag)
@@ -106,4 +106,4 @@ jobs:
       # 成功・失敗・取り消しのどれでも、一時キーチェーンと .p8 を消す
       - name: Remove the temporary keychain and the .p8
         if: ${{ always() }}
-        run: bash .github/scripts/macos-keychain.sh teardown
+        run: bash .github/macos/macos-keychain.sh teardown

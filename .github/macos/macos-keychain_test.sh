@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# macos-keychain.sh のテスト。実行: bash .github/scripts/macos-keychain_test.sh
+# macos-keychain.sh のテスト。実行: bash .github/macos/macos-keychain_test.sh
 # security と curl は PATH の先頭の偽物に差し替える（Mac もネットワークも要らない）。
 # 偽の security は実機と同じく、「Developer ID の中間証明書 2 つが一時キーチェーンに入っていて、かつ一時キーチェーンが検索リストにある」ときだけ
 # find-identity -v に Developer ID Application を出す（鎖が組めないと有効と判定されない、という実際の失敗の再現）。
