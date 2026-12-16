@@ -64,7 +64,7 @@ import_intermediates() {
     openssl x509 -inform DER -in "$file" -noout >/dev/null 2>&1 || fail "取ったファイルが証明書（DER）ではない: $url"
     sha="$(shasum -a 256 "$file" | awk '{ print $1 }')"
     echo "中間証明書 ${url##*/} sha256=$sha ($url)"
-    security import "$file" -k "$keychain" -T /usr/bin/codesign >/dev/null
+    security import "$file" -k "$keychain" >/dev/null
   done
 }
 
@@ -147,7 +147,8 @@ case "$mode" in
     import_intermediates
     add_to_search_list
 
-    identity="$(find_signing_identity)"
+    # find-identity -v が非 0 で終わっても、診断を出してから失敗する（ここで止まらない）
+    identity="$(find_signing_identity)" || identity=""
     if [ -z "$identity" ]; then
       print_diagnostics
       fail "一時キーチェーンに、Team ID $APPLE_TEAM_ID の Developer ID Application の証明書が無い（MACOS_CERTIFICATE_P12_BASE64 を確かめる）"

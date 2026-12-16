@@ -72,6 +72,7 @@ case "$cmd" in
   find-identity)
     verbose=0
     for a in "$@"; do [ "$a" = "-v" ] && verbose=1; done
+    [ "$verbose" = 1 ] && [ "${FAKE_VERBOSE_FAIL:-}" = 1 ] && exit 1
     kc="$last"
     chain=0
     if [ "${FAKE_NEVER_VALID:-}" != 1 ] && [ -f "$FAKE_DIR/imported" ] \
@@ -161,6 +162,12 @@ if grep -qE 'BEGIN|PRIVATE|CERTIFICATE-----' <<<"$out" || grep -qF -e "$password
   ng "証明書・鍵・パスワード・secret がログに出た"
 else ok "証明書・鍵の中身、パスワード、secret は出さない"; fi
 if cmp -s "$fake/list" "$fake/list.orig" && [ ! -e "$temp/nefos-sign.keychain-db" ] && [ ! -e "$temp/nefos-sign.certs" ]; then ok "失敗しても検索リストを戻し、キーチェーンを消す"; else ng "失敗後の後始末: $(cat "$fake/list")"; fi
+
+# 4b. find-identity -v 自体が非 0 で終わっても、止まらずに診断を出してから失敗する
+run FAKE_VERBOSE_FAIL=1
+if [ "$code" != 0 ] && grep -q '1 identities found' <<<"$out" && grep -qF "名前: Developer ID Application: Test Co ($team)" <<<"$out" && cmp -s "$fake/list" "$fake/list.orig"; then
+  ok "find-identity -v が非 0 でも診断を出し、後始末して失敗する"
+else ng "find-identity -v の非 0: code=$code $out"; fi
 
 # 5. 必須の環境変数が無ければ失敗
 code=0
