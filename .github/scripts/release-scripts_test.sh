@@ -6,7 +6,7 @@ set -uo pipefail
 
 dir="$(cd "$(dirname "$0")" && pwd)"
 failed=()
-for name in next-nightly-tag release-plan check-release-names check-update-pubkey sign-update-file r2-put register-release; do
+for name in next-nightly-tag release-plan check-release-names check-update-pubkey sign-update-file r2-put register-release macos-keychain; do
   echo "== ${name}_test.sh"
   bash "$dir/${name}_test.sh" || failed+=("$name")
 done
