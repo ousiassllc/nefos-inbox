@@ -2,7 +2,7 @@ name: Build the macOS app
 description: >-
   macOS のランナーで bin/Nefos Inbox.app と bin/nefos-inbox-v<version>-macos-<arch>.zip を作り、検査する。
   呼び出し側で actions/checkout を済ませておく。CI とリリースで同じ手順を使うためのもの。
-  環境変数 MACOS_SIGN_IDENTITY があるとき（リリース。.github/scripts/macos-keychain.sh setup が GITHUB_ENV に書く）は、
+  環境変数 MACOS_SIGN_IDENTITY があるとき（リリース。.github/macos/macos-keychain.sh setup が GITHUB_ENV に書く）は、
   Developer ID Application で署名し、公証して staple した .app を zip にし、その署名・チケット・Gatekeeper の判定まで検査する。
   無いとき（PR の CI）は ad-hoc 署名のまま公証しない（ダウンロードした zip は Gatekeeper の警告が出る。README.md）。
   公証には APPLE_API_KEY_PATH・APPLE_API_KEY_ID・APPLE_API_ISSUER_ID の環境変数も要る（呼び出し側のジョブの env）。
